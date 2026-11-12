@@ -1,0 +1,14 @@
+[
+  {
+    "id": "d3be893a",
+    "ad": "bubble",
+    "tur": "komut",
+    "hedef": "-",
+    "riskli": false,
+    "ornekler": [
+      "1.wav",
+      "2.wav",
+      "3.wav"
+    ]
+  }
+]

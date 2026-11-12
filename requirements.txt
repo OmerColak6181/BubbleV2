@@ -1,0 +1,8 @@
+PyQt6
+requests
+psutil
+flask
+flask-sock
+pynput
+numpy
+sounddevice

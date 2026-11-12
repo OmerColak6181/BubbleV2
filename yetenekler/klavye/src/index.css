@@ -1,0 +1,89 @@
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Kalam:wght@300;400;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-hand: "Caveat", "Kalam", cursive;
+  --font-body: "Kalam", "Comic Sans MS", cursive;
+  --color-paper: #f6f1e3;
+  --color-card: #fffdf5;
+  --color-ink: #2b2620;
+  --color-accent: #d64545;
+  --color-leaf: #2f9e44;
+  --color-sky2: #2f6fed;
+  --color-sun: #ffd43b;
+}
+
+html, body { height: 100%; }
+body {
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(rgba(43,38,32,0.05) 1px, transparent 1px),
+    radial-gradient(rgba(43,38,32,0.035) 1px, transparent 1px);
+  background-size: 22px 22px, 46px 46px;
+  background-position: 0 0, 12px 14px;
+}
+
+.font-hand { font-family: var(--font-hand); }
+.font-body { font-family: var(--font-body); }
+
+.sketch {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+}
+.sketch-sm {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 15px 225px 15px 225px / 225px 15px 225px 15px;
+  border-radius: 14px 4px 16px 5px / 5px 16px 5px 14px;
+}
+
+.btn-sketch {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  font-family: var(--font-hand); font-weight: 700; font-size: 1.25rem; line-height: 1;
+  padding: 0.6rem 1.25rem;
+  border: 2.5px solid var(--color-ink);
+  border-radius: 14px 4px 16px 5px / 5px 16px 5px 14px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 2px 3px 0 rgba(43,38,32,0.9);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  cursor: pointer;
+}
+.btn-sketch:hover { transform: translateY(-2px); box-shadow: 3px 5px 0 rgba(43,38,32,0.9); }
+.btn-sketch:active { transform: translateY(1px); box-shadow: 1px 1px 0 rgba(43,38,32,0.9); }
+.btn-sketch:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--color-accent); color: #fff; }
+.btn-blue { background: var(--color-sky2); color: #fff; }
+.btn-leaf { background: var(--color-leaf); color: #fff; }
+.btn-sun { background: var(--color-sun); color: var(--color-ink); }
+
+.paper-lines {
+  background-image: repeating-linear-gradient(transparent, transparent 38px, rgba(47,111,237,0.12) 39px);
+}
+
+.typing-current {
+  background: var(--color-ink); color: #fff;
+  border-radius: 6px; padding: 0 3px;
+  box-shadow: 0 0 0 2px var(--color-sun);
+  animation: caretPulse 1s ease-in-out infinite;
+}
+.typing-wrong { background: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent); animation: shakeX 0.25s ease; }
+@keyframes caretPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.82; } }
+@keyframes shakeX { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+.wheel-spin { animation: wheelSpin 1s linear infinite; }
+@keyframes wheelSpin { to { transform: rotate(360deg); } }
+
+.hp-bar { transition: width 0.4s ease; }
+
+.note-tape { position: relative; }
+.note-tape::before {
+  content: ''; position: absolute; top: -12px; left: 50%; transform: translateX(-50%) rotate(-3deg);
+  width: 90px; height: 24px; background: rgba(255,212,59,0.75);
+  border-left: 2px dashed rgba(43,38,32,0.3); border-right: 2px dashed rgba(43,38,32,0.3);
+}
+
+::-webkit-scrollbar { height: 8px; width: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(43,38,32,0.35); border-radius: 8px; }

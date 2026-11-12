@@ -1,0 +1,797 @@
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<!-- Only resolves inside a Qt WebEngine view (PyQt host app); 404s harmlessly in a plain browser. -->
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Bubble — Baloncuk</title>
+<style>
+  /* Sayfa tamamen şeffaf, karakter sabit ve en üstte */
+  html, body { width:100%; height:100%; margin:0; padding:0; background:transparent; overflow:hidden; }
+  body {
+    position:fixed; inset:0;
+    -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+    touch-action:none; overscroll-behavior:none;
+  }
+  #bubbleHost {
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    z-index:2147483647;
+    pointer-events:none; /* yalnızca gövde formu tıklanabilir */
+  }
+  #bubbleSvg { display:block; width:100%; height:100%; overflow:visible; pointer-events:none; touch-action:none; }
+  #bodyUse { pointer-events:auto; }
+</style>
+</head>
+<body>
+<div id="bubbleHost">
+  <svg id="bubbleSvg" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Gövde: 45° sıcak turuncu-kırmızı degrade (açık → orta → koyu) -->
+      <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop id="gs0" offset="0" stop-color="#f6f0ff" stop-opacity="0.50"/>
+        <stop id="gs1" offset="0.48" stop-color="#c4d6ff" stop-opacity="0.20"/>
+        <stop id="gs2" offset="1" stop-color="#ecbeec" stop-opacity="0.34"/>
+      </linearGradient>
+      <radialGradient id="glowGrad" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#fff6ea" stop-opacity="0.85"/>
+        <stop offset="0.55" stop-color="#fff6ea" stop-opacity="0.26"/>
+        <stop offset="1" stop-color="#fff6ea" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="shadeGrad" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#4a3a6a" stop-opacity="0.60"/>
+        <stop offset="0.55" stop-color="#4a3a6a" stop-opacity="0.20"/>
+        <stop offset="1" stop-color="#4a3a6a" stop-opacity="0"/>
+      </radialGradient>
+      <!-- Göz: dikey, neredeyse siyah → yumuşak siyah -->
+      <linearGradient id="eyeGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b1b24"/>
+        <stop offset="1" stop-color="#0b0b0f"/>
+      </linearGradient>
+      <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#8fe3ff"/><stop offset="0.3" stop-color="#b9a3ff"/><stop offset="0.6" stop-color="#ff9ad5"/><stop offset="0.85" stop-color="#ffe29a"/><stop offset="1" stop-color="#9fffd8"/>
+      </linearGradient>
+      
+      <filter id="blur2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.4"/></filter>
+      <filter id="blur3" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="2.6"/></filter>
+      <filter id="blur5" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+      <!-- Organik blob (4 kübik bezier, hafif asimetrik) -->
+      <path id="bodyShape" d="M0 -90 C48 -93 87 -60 91 -8 C95 46 57 89 2 91 C-55 93 -93 50 -89 -7 C-85 -63 -47 -87 0 -90 Z"/>
+      <clipPath id="bodyClip"><use href="#bodyShape"/></clipPath>
+    </defs>
+
+    <g id="root" transform="translate(120 120)">
+      <!-- Zemin gölgesi -->
+      <ellipse id="floorSh" cx="0" cy="96" rx="50" ry="9" fill="#201d1a" opacity="0.16" filter="url(#blur5)"/>
+
+      <!-- fx: zıplama / poke / sallanma + dönüş  |  squashG: gövde genişliği tepkileri -->
+      <g id="fx">
+        <g id="squashG">
+          <use id="bodyUse" href="#bodyShape" fill="url(#bodyGrad)" stroke="url(#rimGrad)" stroke-opacity="0.95" stroke-width="3"/>
+
+          <!-- Glow (üst-sol, düşük opaklık) + iç gölge (alt-sağ) -->
+          <g clip-path="url(#bodyClip)">
+            <ellipse id="glow" cx="-34" cy="-42" rx="56" ry="44" fill="url(#glowGrad)" opacity="0.2"/>
+            <ellipse cx="-46" cy="52" rx="40" ry="30" fill="#ff9ad5" opacity="0.30" filter="url(#blur5)"/>
+            <ellipse cx="52" cy="-44" rx="36" ry="26" fill="#8fe3ff" opacity="0.30" filter="url(#blur5)"/>
+            <ellipse cx="58" cy="44" rx="26" ry="20" fill="#ffe29a" opacity="0.22" filter="url(#blur5)"/>
+            <ellipse id="innerShade" cx="44" cy="54" rx="64" ry="56" fill="url(#shadeGrad)" opacity="0.30" filter="url(#blur5)"/>
+            
+          </g>
+
+          <!-- Göz grubu (ortak mikro kayma) → gözler → göz içi gruplar -->
+          <g id="eyeGroup">
+            <g id="eyeL">
+              <ellipse id="shL" cx="0" cy="24" rx="13" ry="5.5" fill="#3a2a5a" opacity="0.26" filter="url(#blur3)"/>
+              <g id="inL">
+                <g id="capL">
+                  <rect x="-13" y="-22" width="26" height="44" rx="13" fill="url(#eyeGrad)"/><circle cx="-4" cy="-11" r="3.4" fill="#fff" opacity="0.95"/><circle cx="5" cy="-3" r="1.6" fill="#fff" opacity="0.9"/>
+                </g>
+                <path id="hapL" d="M -10 4 Q 0 -12 10 4" fill="none" stroke="#101016" stroke-width="8.5" stroke-linecap="round" opacity="0"/>
+                <g id="sprL" opacity="0">
+                  <path id="sprpL" d="" fill="none" stroke="#101016" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+                </g>
+              </g>
+            </g>
+            <g id="eyeR">
+              <ellipse id="shR" cx="0" cy="24" rx="13" ry="5.5" fill="#3a2a5a" opacity="0.26" filter="url(#blur3)"/>
+              <g id="inR">
+                <g id="capR">
+                  <rect x="-13" y="-22" width="26" height="44" rx="13" fill="url(#eyeGrad)"/><circle cx="-4" cy="-11" r="3.4" fill="#fff" opacity="0.95"/><circle cx="5" cy="-3" r="1.6" fill="#fff" opacity="0.9"/>
+                </g>
+                <path id="hapR" d="M -10 4 Q 0 -12 10 4" fill="none" stroke="#101016" stroke-width="8.5" stroke-linecap="round" opacity="0"/>
+                <g id="sprR" opacity="0">
+                  <path id="sprpR" d="" fill="none" stroke="#101016" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+                </g>
+              </g>
+            </g>
+          </g>
+
+          
+          
+          <!-- Cam yansıması -->
+          <g clip-path="url(#bodyClip)" pointer-events="none">
+            <path d="M-70 -34 C-60 -66 -28 -82 4 -80 C-26 -74 -52 -56 -64 -26 C-67 -22 -71 -26 -70 -34 Z" fill="#fff" opacity="0.62"/>
+            <ellipse cx="-52" cy="-52" rx="5" ry="3" fill="#fff" opacity="0.9" transform="rotate(-35 -52 -52)"/>
+            <path d="M64 58 C54 74 36 82 18 84" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+            <use href="#bodyShape" fill="none" stroke="#fff" stroke-opacity="0.28" stroke-width="1" transform="scale(0.95)"/>
+          </g>
+          <!-- "Kafası karıştı" yıldızları -->
+          <g id="dizzy" opacity="0">
+            <path id="star0" d="M0 -7 C1.3 -1.9 1.9 -1.3 7 0 C1.9 1.3 1.3 1.9 0 7 C-1.3 1.9 -1.9 1.3 -7 0 C-1.9 -1.3 -1.3 -1.9 0 -7 Z" fill="#ffe9a8"/>
+            <path id="star1" d="M0 -7 C1.3 -1.9 1.9 -1.3 7 0 C1.9 1.3 1.3 1.9 0 7 C-1.3 1.9 -1.9 1.3 -7 0 C-1.9 -1.3 -1.3 -1.9 0 -7 Z" fill="#ffd98a"/>
+            <path id="star2" d="M0 -7 C1.3 -1.9 1.9 -1.3 7 0 C1.9 1.3 1.3 1.9 0 7 C-1.3 1.9 -1.9 1.3 -7 0 C-1.9 -1.3 -1.3 -1.9 0 -7 Z" fill="#fff3c9"/>
+          </g>
+
+          <!-- El + saat: sadece "süre tut" aktifken, nadiren, saate bakıp geri iniyor -->
+          <g id="handG" opacity="0">
+            <circle id="handCircle" cx="0" cy="0" r="11" fill="url(#bodyGrad)" stroke="#9a86d6" stroke-opacity="0.35" stroke-width="1.5"/>
+            <circle id="watchFace" cx="0" cy="-16" r="7.5" fill="#fff6ea" stroke="#4a3a6a" stroke-opacity="0.35" stroke-width="1"/>
+            <line id="watchHandH" x1="0" y1="-16" x2="0" y2="-20.5" stroke="#101016" stroke-width="1.4" stroke-linecap="round"/>
+            <line id="watchHandM" x1="0" y1="-16" x2="3.6" y2="-16" stroke="#101016" stroke-width="1.2" stroke-linecap="round"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ==================== 1) CONFIG — tüm ayarlanabilir değerler ==================== */
+const CONFIG = {
+  viewSize: 240,
+  bodyRadius: 92,
+
+  eye: {
+    spacingRatio: 0.30,   // R × oran → göz yatay ofseti (gövde genişliğine oranlı simetrik boşluk)
+    yRatio: -0.17,        // R × oran → göz yatay değil, dikey ofset (gövde merkezinin biraz üstü)
+    spacingW: 26, height: 44,
+    baseTilt: 9,          // kendi ekseninde içe eğim ("/  \")
+    maxLookTilt: 16,      // bakışa bağlı ek ortak tilt (maks.)
+    nearScale: 0.055,     // yakın göz büyümesi (%5.5) / uzak göz küçülmesi
+    margin: 27,           // KESİN KURAL: göz yarı yüksekliği (22) + 5px güvenlik payı
+    syncDelay: 0.05,      // sağ göz kırpmanın gecikmesi (doğal hissi)
+    shadowOpacity: 0.26
+  },
+
+  look: {
+    maxOffset: 48,        // ham hedef sapma (clamp öncesi; dış halka clamp devreye girer)
+    springK: 150, springC: 24,
+    mouseRadius: 200,     // bu ekran mesafesinde tam bakış
+    idleRadius: 0.45
+  },
+
+  breath: {
+    normalPeriod: 3.2, normalAmp: 0.02,
+    talkPeriod: 1.07, talkAmp: 0.04,   // konuşma: ~3× hızlı, ~2× genlik
+    brightPulse: 0.03,                 // renk nabzı (~%3)
+    blend: 2.4
+  },
+
+  glance: { minDelay: 1.5, maxDelay: 3.5, minAmp: 0.55, maxAmp: 0.85, minDur: 0.4, maxDur: 1.0, antiOpposite: -0.55, antiSame: 0.8 },
+
+  spiral: {
+    duration: 1.45, cooldown: 9,
+    focusIn: 0.16, focusOutStart: 0.20, focusOutDur: 0.30, narrow: 0.24,
+    morphIn0: 0.30, morphIn1: 0.42,
+    dashStart: 0.36, dashDur: 0.45, rotEnd: 540,
+    morphOut0: 1.02, morphOut1: 1.22,
+    starRadius: 30, starRY: 11, starY: -104, starSpeed: 4.2,
+    starScales: [1, 0.72, 0.55], starIn0: 0.15, starIn1: 0.40, starOut0: 1.10, starOut1: 1.40
+  },
+
+  spin: { minDelay: 25, maxDelay: 55, rotTime: 0.9, gapTime: 0.18, chainChance: 0.3, chainMin: 2, chainMax: 4 },
+
+  // El + saat: "süre tut" aktifken nadiren beliriyor, saate bakıp geri iniyor
+  hand: { minDelay: 14, maxDelay: 34, riseTime: 0.35, holdTime: 1.1, fallTime: 0.4, x: 52, yDown: 78, yUp: 48 },
+
+  blink: { minDelay: 2.2, maxDelay: 5.5, closeTime: 0.07, holdTime: 0.04, openTime: 0.11, minScale: 0.05, doubleChance: 0.15, doubleGap: 0.18 },
+
+  press: { dragThreshold: 8, squashX: 0.085, squashY: 0.10, k: 260, c: 17, maxDuration: 0.8 },
+
+  pop:    { impulse: 330, rotImpulse: 90, eyePulse: 1.9 },
+  giggle: { duration: 0.9, swayX: 6, swayRot: 3.5, freq: 26 },
+  poke:   { impulse: 300, stretchV: 1.7 },
+
+  spring: { bodyK: 150, bodyC: 13, eyeK: 210, eyeC: 10, rotK: 170, rotC: 12 },
+
+  wiggle: { window: 2.2, count: 8, minDisp: 6, maxStrokeTime: 0.9, maxDYratio: 1.2 },
+
+  motionScale: (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0.35 : 1,
+
+  colors: { light: [246,240,255], mid: [196,214,255], dark: [236,190,236] }
+};
+
+/* ==================== 2) YARDIMCILAR ==================== */
+const TAU = Math.PI * 2;
+function rand(a, b) { return a + Math.random() * (b - a); }
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function sstep(x, a, b) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function easeInQuad(t) { return t * t; }
+function easeOutCubic(t) { const u = 1 - t; return 1 - u * u * u; }
+function spring1(s, target, k, c, dt) { const f = -k * (s.x - target) - c * s.v; s.v += f * dt; s.x += s.v * dt; }
+function spring2(s, tx, ty, k, c, dt) {
+  s.vx += (-k * (s.x - tx) - c * s.vx) * dt;
+  s.vy += (-k * (s.y - ty) - c * s.vy) * dt;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+}
+
+/* ==================== 3) DOM & TÜRETMİŞ SABİTLER ==================== */
+function $(id) { return document.getElementById(id); }
+const host = $('bubbleHost'), svg = $('bubbleSvg');
+const fx = $('fx'), squashG = $('squashG'), eyeGroupEl = $('eyeGroup');
+const floorSh = $('floorSh'), glowEl = $('glow');
+const gs0 = $('gs0'), gs1 = $('gs1'), gs2 = $('gs2');
+const dizzyEl = $('dizzy');
+const handG = $('handG');
+const EYES = [
+  { side: -1, g: $('eyeL'), inner: $('inL'), cap: $('capL'), hap: $('hapL'), spr: $('sprL'), sprPath: $('sprpL'), shadowEl: $('shL') },
+  { side:  1, g: $('eyeR'), inner: $('inR'), cap: $('capR'), hap: $('hapR'), spr: $('sprR'), sprPath: $('sprpR'), shadowEl: $('shR') }
+];
+const stars = [];
+for (let i = 0; i < CONFIG.spiral.starScales.length; i++) stars.push({ el: $('star' + i), base: CONFIG.spiral.starScales[i] });
+
+const R = CONFIG.bodyRadius;
+const eyeOX = R * CONFIG.eye.spacingRatio;
+const eyeOY = R * CONFIG.eye.yRatio;
+const eyeMaxD = R - CONFIG.eye.margin; // KESİN KURAL: göz merkezi bu yarıçapı asla aşamaz
+
+// Spiral çizgi geometrisi (arşimedik spiral)
+(function initSpirals() {
+  const turns = 2.6, maxR = 12, steps = 72;
+  let d = 'M0 0';
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps, a = t * turns * TAU, r = maxR * t;
+    d += ' L' + (Math.cos(a) * r).toFixed(2) + ' ' + (Math.sin(a) * r).toFixed(2);
+  }
+  for (const E of EYES) {
+    E.sprPath.setAttribute('d', d);
+  }
+})();
+
+/* ==================== 4) DURUM ==================== */
+const MS = CONFIG.motionScale;              // prefers-reduced-motion çarpanı
+const RM = MS < 1 ? 0.55 : 1;               // ortamsal (pasif) genlik azaltımı
+let simTime = 0, running = true, talking = false;
+let studying = false;
+let charCX = 0, charCY = 0, charR = 60;
+
+const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, seen: false, lastMove: -999 };
+const lookS = { x: 0, y: 0, vx: 0, vy: 0 };
+const bodyS = { x: 0, y: 0, vx: 0, vy: 0 };
+const sqX = { x: 1, v: 0 }, sqY = { x: 1, v: 0 }, sqT = { x: 1, y: 1 };
+const eyeS = { x: 1, v: 0 };
+const rotS = { x: 0, v: 0 };
+const breath = { phase: 0, period: CONFIG.breath.normalPeriod, amp: CONFIG.breath.normalAmp };
+let hBlend = 0, giggleT0 = -999, happyUntil = -999;
+const blink = { active: false, t0: 0, secondAt: -1, next: rand(1.2, 2.4) };
+const glance = { active: false, t0: 0, dur: 0, vx: 0, vy: 0, next: rand(1.0, 2.0), lx: 0, ly: 0, hasLast: false };
+const spiral = { active: false, t0: 0 };
+const spin = { active: false, phase: 'idle', t0: 0, rot: 0, acc: 0, dir: 1, chainsLeft: 0, next: rand(22, 40) };
+const hand = { active: false, phase: 'idle', t0: 0, next: rand(CONFIG.hand.minDelay, CONFIG.hand.maxDelay) };
+let pressed = false, dragging = false, pressX = 0, pressY = 0, pressT = 0, activePointerId = null;
+let manualMode = false, manualIsPoint = true;
+const manualPoint = { x: 0, y: 0 }, manualDir = { x: 1, y: 0 };
+const REACTION_ORDER = ['pop', 'giggle', 'poke'];
+let orderIdx = 0;
+const tmpTarget = { x: 0, y: 0 };
+const wg = { init: false, lastX: 0, lastY: 0, dir: 0, dist: 0, t0: 0, armed: false, events: [], cooldown: -999 };
+
+function measure() {
+  const r = host.getBoundingClientRect();
+  charCX = r.left + r.width / 2;
+  charCY = r.top + r.height / 2;
+  charR = (R / CONFIG.viewSize) * r.width;
+}
+measure();
+window.addEventListener('resize', measure);
+
+/* ==================== 5) KIRPMA ==================== */
+function blinkTotal() { const B = CONFIG.blink; return B.closeTime + B.holdTime + B.openTime; }
+function blinkValue(t) {
+  const B = CONFIG.blink;
+  if (t < 0) return 1;
+  const c = B.closeTime, h = B.holdTime, o = B.openTime;
+  if (t < c) { const u = t / c; return 1 - (1 - B.minScale) * easeInQuad(u); }
+  if (t < c + h) return B.minScale;
+  if (t < c + h + o) { const u = (t - c - h) / o; return B.minScale + (1 - B.minScale) * easeOutCubic(u); }
+  return 1;
+}
+function tickBlink() {
+  if (!blink.active && simTime >= blink.next && !spiral.active && !spin.active) {
+    blink.active = true; blink.t0 = simTime; blink.secondAt = -1;
+    if (Math.random() < CONFIG.blink.doubleChance) blink.secondAt = simTime + blinkTotal() + CONFIG.blink.doubleGap;
+    blink.next = simTime + rand(CONFIG.blink.minDelay, CONFIG.blink.maxDelay);
+  }
+  if (blink.active) {
+    const t = simTime - blink.t0;
+    if (t > blinkTotal() && (blink.secondAt < 0 || simTime > blink.secondAt + blinkTotal())) blink.active = false;
+  }
+}
+
+/* ==================== 6) OTONOM GÖZ ATMA (anti-tekrar) ==================== */
+function tickGlance() {
+  if (!glance.active) {
+    if (simTime >= glance.next) {
+      if (manualMode || spin.active || spiral.active) { glance.next = simTime + 0.4; return; }
+      let dx = 1, dy = 0, ok = false, tries = 0;
+      while (!ok && tries < 6) {
+        const a = rand(0, TAU);
+        dx = Math.cos(a); dy = Math.sin(a);
+        ok = true; tries++;
+        if (glance.hasLast) {
+          const dot = dx * glance.lx + dy * glance.ly;
+          if (dot < CONFIG.glance.antiOpposite || dot > CONFIG.glance.antiSame) ok = false; // tam karşı / aynı yön
+        }
+      }
+      const amp = CONFIG.look.maxOffset * rand(CONFIG.glance.minAmp, CONFIG.glance.maxAmp) * RM;
+      glance.vx = dx * amp; glance.vy = dy * amp;
+      glance.dur = rand(CONFIG.glance.minDur, CONFIG.glance.maxDur);
+      glance.t0 = simTime; glance.active = true;
+      glance.lx = dx; glance.ly = dy; glance.hasLast = true;
+    }
+    return;
+  }
+  if (simTime >= glance.t0 + glance.dur) {
+    glance.active = false;
+    glance.next = simTime + rand(CONFIG.glance.minDelay, CONFIG.glance.maxDelay);
+  }
+}
+
+/* ==================== 7) 360° GÖZ DÖNÜŞÜ ==================== */
+function tickHand() {
+  const H = CONFIG.hand;
+  if (!studying) {
+    if (hand.active) { hand.active = false; hand.phase = 'idle'; }
+    return;
+  }
+  if (!hand.active) {
+    if (simTime >= hand.next) {
+      if (spiral.active || spin.active) { hand.next = simTime + 2; return; }
+      hand.active = true; hand.phase = 'rise'; hand.t0 = simTime;
+    }
+    return;
+  }
+  const t = simTime - hand.t0;
+  if (hand.phase === 'rise' && t >= H.riseTime) { hand.phase = 'hold'; hand.t0 = simTime; }
+  else if (hand.phase === 'hold' && t >= H.holdTime) { hand.phase = 'fall'; hand.t0 = simTime; }
+  else if (hand.phase === 'fall' && t >= H.fallTime) {
+    hand.active = false; hand.phase = 'idle';
+    hand.next = simTime + rand(H.minDelay, H.maxDelay);
+  }
+}
+
+function tickSpin(dt) {
+  if (!spin.active) {
+    if (simTime >= spin.next) {
+      if (spiral.active) { spin.next = simTime + 2; return; }
+      const totalChains = Math.random() < CONFIG.spin.chainChance
+        ? CONFIG.spin.chainMin + Math.floor(Math.random() * (CONFIG.spin.chainMax - CONFIG.spin.chainMin + 1))
+        : 1;
+      spin.active = true; spin.phase = 'rot'; spin.t0 = simTime;
+      spin.rot = 0; spin.acc = 0;
+      spin.dir = Math.random() < 0.5 ? -1 : 1;
+      spin.chainsLeft = totalChains - 1;
+    }
+    return;
+  }
+  if (spin.phase === 'gap') {
+    if (simTime - spin.t0 >= CONFIG.spin.gapTime) spin.phase = 'rot';
+    return;
+  }
+  spin.rot += spin.dir * 360 * dt / CONFIG.spin.rotTime;
+  if (Math.abs(spin.rot) >= 360) {
+    spin.acc += spin.dir * 360;
+    spin.rot = 0;
+    if (spin.chainsLeft > 0) { spin.chainsLeft--; spin.phase = 'gap'; spin.t0 = simTime; }
+    else {
+      spin.active = false; spin.acc = 0; spin.rot = 0;
+      spin.next = simTime + rand(CONFIG.spin.minDelay, CONFIG.spin.maxDelay);
+    }
+  }
+}
+
+/* ==================== 8) SPİRAL ("kafası karıştı") ==================== */
+function triggerSpiral() {
+  if (spiral.active || spin.active) return;
+  spiral.active = true; spiral.t0 = simTime;
+  glance.active = false;
+  glance.next = simTime + rand(2, 3.5);
+  rotS.v += 26 * MS;
+}
+function tickSpiral() {
+  if (spiral.active && simTime - spiral.t0 >= CONFIG.spiral.duration) spiral.active = false;
+}
+
+/* ==================== 9) BAKIŞ HEDEFİ (öncelik: manuel > spiral > glance > fare > idle) ==================== */
+function computeLookTarget(out) {
+  if (manualMode) {
+    if (manualIsPoint) {
+      const dx = manualPoint.x - charCX, dy = manualPoint.y - charCY;
+      const d = Math.hypot(dx, dy) || 1;
+      const mag = CONFIG.look.maxOffset * Math.min(1, d / CONFIG.look.mouseRadius);
+      out.x = dx / d * mag; out.y = dy / d * mag;
+    } else {
+      out.x = manualDir.x * CONFIG.look.maxOffset;
+      out.y = manualDir.y * CONFIG.look.maxOffset;
+    }
+    return out;
+  }
+  if (spiral.active) {
+    const a = simTime * 3.2;
+    out.x = Math.cos(a) * 7; out.y = Math.sin(a * 1.3) * 5;   // etrafında minik daire
+    return out;
+  }
+  if (glance.active) { out.x = glance.vx; out.y = glance.vy; return out; }
+  if (pointer.seen && (simTime - pointer.lastMove) < 5) {
+    const dx = pointer.x - charCX, dy = pointer.y - charCY;
+    const d = Math.hypot(dx, dy) || 1;
+    const mag = CONFIG.look.maxOffset * Math.min(1, d / CONFIG.look.mouseRadius);
+    out.x = dx / d * mag; out.y = dy / d * mag;
+    return out;
+  }
+  const t = simTime, A = CONFIG.look.maxOffset * CONFIG.look.idleRadius * RM;
+  out.x = (Math.sin(t * 0.9) * 0.6 + Math.sin(t * 0.53 + 1.7) * 0.4) * A;
+  out.y = (Math.cos(t * 0.7 + 0.6) * 0.6 + Math.sin(t * 0.41 + 0.3) * 0.4) * A;
+  return out;
+}
+
+/* ==================== 10) REAKSİYONLAR (pop / giggle / poke) ==================== */
+function playReaction(name, dir) {
+  if (name === 'pop') {
+    bodyS.vy += -CONFIG.pop.impulse * MS;
+    rotS.v += (Math.random() < 0.5 ? -1 : 1) * CONFIG.pop.rotImpulse * MS;
+    eyeS.v += CONFIG.pop.eyePulse * Math.max(MS, 0.6);
+  } else if (name === 'giggle') {
+    giggleT0 = simTime;
+    happyUntil = simTime + CONFIG.giggle.duration;
+    eyeS.v += 0.8 * Math.max(MS, 0.6);
+  } else if (name === 'poke') {
+    const d = (dir && (dir.x || dir.y)) ? dir : { x: (Math.random() < 0.5 ? -1 : 1), y: 0 };
+    const m = Math.hypot(d.x, d.y) || 1;
+    bodyS.vx += d.x / m * CONFIG.poke.impulse * MS;
+    bodyS.vy += d.y / m * CONFIG.poke.impulse * 0.55 * MS;
+    const sv = CONFIG.poke.stretchV * Math.max(MS, 0.55);
+    if (Math.abs(d.x) >= Math.abs(d.y)) { sqX.v += sv; sqY.v -= sv * 0.55; }
+    else { sqY.v += sv; sqX.v -= sv * 0.55; }
+  }
+}
+function doClickReaction(px, py) {
+  const name = REACTION_ORDER[orderIdx];                 // dönüşümlü reaksiyon
+  orderIdx = (orderIdx + 1) % REACTION_ORDER.length;
+  const dx = px - charCX, dy = py - charCY, m = Math.hypot(dx, dy);
+  playReaction(name, m > 14 ? { x: dx / m, y: dy / m } : null);
+}
+
+/* ==================== 11) RENK DEĞİŞTİRME ==================== */
+function parseHex(h) {
+  if (Array.isArray(h)) {
+    if (h.length === 3 && h.every(function (v) { return typeof v === 'number'; })) return h.map(function (v) { return clamp(Math.round(v), 0, 255); });
+    return null;
+  }
+  if (typeof h !== 'string') return null;
+  let s = h.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split('').map(function (c) { return c + c; }).join('');
+  if (!/^[0-9a-fA-F]{6}$/.test(s)) return null;
+  const n = parseInt(s, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function shade(c, f, towardWhite) {
+  return c.map(function (v) { return towardWhite ? Math.round(v + (255 - v) * f) : Math.round(v * (1 - f)); });
+}
+function applyColor(c) {
+  let cols = null;
+  if (typeof c === 'string') {
+    const m = parseHex(c); if (!m) return;
+    cols = [shade(m, 0.5, true), m, shade(m, 0.52, false)];
+  } else if (Array.isArray(c) && c.length === 3) {
+    cols = c.map(parseHex);
+  } else if (c && typeof c === 'object') {
+    cols = [parseHex(c.light), parseHex(c.mid || c.color), parseHex(c.dark)];
+  }
+  if (!cols || cols.some(function (x) { return !x; })) return;
+  CONFIG.colors.light = cols[0]; CONFIG.colors.mid = cols[1]; CONFIG.colors.dark = cols[2];
+}
+
+/* ==================== 12) WIGGLE TETİK İSTİHBARATI ==================== */
+function wiggleCheck(e) {
+  if (!wg.init) { wg.lastX = e.clientX; wg.lastY = e.clientY; wg.init = true; return; }
+  const dx = e.clientX - wg.lastX, dy = e.clientY - wg.lastY;
+  wg.lastX = e.clientX; wg.lastY = e.clientY;
+  if (spiral.active || spin.active || simTime < wg.cooldown) { wg.dir = 0; wg.dist = 0; wg.armed = false; return; }
+  // karakterin üzerinde mi?
+  const rx = e.clientX - charCX, ry = e.clientY - charCY;
+  if (Math.hypot(rx, ry) > charR * 1.35) { wg.dir = 0; wg.dist = 0; wg.armed = false; return; }
+  // dikey sürükleme sayılmaz, eşik altı gürültü sayılmaz
+  if (Math.abs(dy) > Math.abs(dx) * CONFIG.wiggle.maxDYratio && Math.abs(dy) > 3) return;
+  if (Math.abs(dx) < 0.5) return;
+  const d = dx > 0 ? 1 : -1;
+  if (wg.dir === 0) {
+    wg.dir = d; wg.dist = Math.abs(dx); wg.t0 = simTime;
+    wg.armed = Math.abs(dx) >= CONFIG.wiggle.minDisp;
+  } else if (d === wg.dir) {
+    wg.dist += Math.abs(dx);
+    if (wg.dist >= CONFIG.wiggle.minDisp) wg.armed = true;
+  } else {
+    if (wg.armed && (simTime - wg.t0) <= CONFIG.wiggle.maxStrokeTime) wg.events.push(simTime);
+    wg.dir = d; wg.dist = Math.abs(dx); wg.t0 = simTime;
+    wg.armed = Math.abs(dx) >= CONFIG.wiggle.minDisp;
+  }
+  const cut = simTime - CONFIG.wiggle.window;
+  while (wg.events.length && wg.events[0] < cut) wg.events.shift();
+  if (wg.events.length >= CONFIG.wiggle.count) {
+    wg.events.length = 0;
+    wg.cooldown = simTime + CONFIG.spiral.cooldown;
+    triggerSpiral();
+  }
+}
+
+/* ==================== 13) GİRİŞ OLAYLARI ==================== */
+function onGlobalMove(e) {
+  pointer.x = e.clientX; pointer.y = e.clientY;
+  pointer.seen = true; pointer.lastMove = simTime;
+  wiggleCheck(e);
+}
+window.addEventListener('pointermove', onGlobalMove, { passive: true });
+window.addEventListener('resize', measure);
+window.addEventListener('pointerdown', function () { measure(); }, { passive: true });
+document.addEventListener('selectstart', function (e) { e.preventDefault(); });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+let kucukKopru = null;
+if (typeof qt !== 'undefined' && qt.webChannelTransport && typeof QWebChannel !== 'undefined') {
+  new QWebChannel(qt.webChannelTransport, function (channel) { kucukKopru = channel.objects.kucukKopru; });
+}
+
+svg.addEventListener('pointerdown', function (e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (activePointerId !== null) return;
+  e.preventDefault();
+  measure();
+  activePointerId = e.pointerId;
+  pressed = true; dragging = false;
+  pressX = e.clientX; pressY = e.clientY; pressT = performance.now();
+  try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+  const sq = Math.max(MS, 0.6);
+  sqT.x = 1 + CONFIG.press.squashX * sq;
+  sqT.y = 1 - CONFIG.press.squashY * sq;
+  if (kucukKopru) kucukKopru.basildi();
+});
+svg.addEventListener('pointermove', function (e) {
+  if (!pressed || e.pointerId !== activePointerId) return;
+  if (!dragging && Math.hypot(e.clientX - pressX, e.clientY - pressY) > CONFIG.press.dragThreshold) {
+    dragging = true; sqT.x = 1; sqT.y = 1;   // sürükleme: reaksiyon yok
+  }
+});
+function endPress(e, withReaction) {
+  if (!pressed || e.pointerId !== activePointerId) return;
+  pressed = false; activePointerId = null;
+  sqT.x = 1; sqT.y = 1;
+  if (kucukKopru) kucukKopru.birakildi();
+  if (withReaction && !dragging && (performance.now() - pressT) < CONFIG.press.maxDuration * 1000) {
+    doClickReaction(e.clientX, e.clientY);
+    if (kucukKopru) kucukKopru.tiklandi();
+  }
+  dragging = false;
+}
+svg.addEventListener('pointerup', function (e) { endPress(e, true); });
+svg.addEventListener('pointercancel', function (e) { endPress(e, false); });
+svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+/* ==================== 14) DIŞ KONTROL API'Sİ (görünür UI yok) ==================== */
+window.Bubble = {
+  version: '1.0.0',
+  lookAt: function (x, y) {              // ekran koordinatlarına (px) baktır
+    if (!isFinite(x) || !isFinite(y)) return;
+    manualMode = true; manualIsPoint = true;
+    manualPoint.x = x; manualPoint.y = y;
+  },
+  lookDir: function (nx, ny) {           // normalize yöne (-1..1) baktır
+    if (!isFinite(nx) || !isFinite(ny)) return;
+    manualMode = true; manualIsPoint = false;
+    const m = Math.hypot(nx, ny) || 1;
+    manualDir.x = nx / m; manualDir.y = ny / m;
+  },
+  releaseToMouse: function () { manualMode = false; },  // fare takibine dön
+  setTalking: function (on) { talking = !!on; },
+  setStudying: function (on) { studying = !!on; if (!studying) { hand.active = false; hand.phase = 'idle'; } },
+  isTalking: function () { return talking; },
+  setColor: function (c) { applyColor(c); },
+  setColor: function (c) { applyColor(c); },            // '#ff7a30' | ['#..','#..','#..'] | {light,mid,dark}
+  pause: function () { running = false; },
+  resume: function () { running = true; },
+  isRunning: function () { return running; },
+  triggerReaction: function (name) {                    // 'pop' | 'giggle' | 'poke'
+    const i = REACTION_ORDER.indexOf(name);
+    if (i < 0) return;
+    playReaction(name, null);
+    orderIdx = (i + 1) % REACTION_ORDER.length;
+  },
+  getState: function () { return { talking: talking, running: running, look: { x: lookS.x, y: lookS.y } }; }
+};
+
+// arayuz/kucuk_bubble.py calls window.bubble.lookAtPoint()/setTalking() (lowercase
+// "bubble", different method names) - this file's own API is window.Bubble. Map
+// the calls the Python side actually makes onto it so nothing there needs to change.
+window.bubble = {
+  lookAtPoint: window.Bubble.lookAt,
+  lookAtNormalized: window.Bubble.lookDir,
+  releaseLook: window.Bubble.releaseToMouse,
+  setTalking: window.Bubble.setTalking,
+  setStudying: window.Bubble.setStudying,
+  setColor: window.Bubble.setColor,
+  pause: window.Bubble.pause,
+  resume: window.Bubble.resume,
+  click: function () { window.Bubble.triggerReaction(REACTION_ORDER[orderIdx]); },
+  react: window.Bubble.triggerReaction
+};
+
+/* ==================== 15) UPDATE (sabit zaman adımı) ==================== */
+function update(dt) {
+  simTime += dt;
+  // nefes — konuşma modunda 3× hız, 2× genlik
+  const tp = talking ? CONFIG.breath.talkPeriod : CONFIG.breath.normalPeriod;
+  const ta = (talking ? CONFIG.breath.talkAmp : CONFIG.breath.normalAmp) * RM;
+  breath.period += (tp - breath.period) * Math.min(1, dt * CONFIG.breath.blend);
+  breath.amp    += (ta - breath.amp) * Math.min(1, dt * CONFIG.breath.blend);
+  breath.phase  += dt * TAU / breath.period;
+  // yaylar
+  computeLookTarget(tmpTarget);
+  spring2(lookS, tmpTarget.x, tmpTarget.y, CONFIG.look.springK, CONFIG.look.springC, dt);
+  spring2(bodyS, 0, 0, CONFIG.spring.bodyK, CONFIG.spring.bodyC, dt);
+  spring1(sqX, sqT.x, CONFIG.press.k, CONFIG.press.c, dt);
+  spring1(sqY, sqT.y, CONFIG.press.k, CONFIG.press.c, dt);
+  spring1(eyeS, 1, CONFIG.spring.eyeK, CONFIG.spring.eyeC, dt);
+  spring1(rotS, 0, CONFIG.spring.rotK, CONFIG.spring.rotC, dt);
+  // mutlu göz geçişi
+  const hT = (simTime < happyUntil && !spiral.active && !spin.active) ? 1 : 0;
+  hBlend += (hT - hBlend) * Math.min(1, dt * 14);
+  // zamanlayıcılar
+  tickGlance(); tickBlink(); tickSpin(dt); tickSpiral(); tickHand();
+}
+
+/* ==================== 16) RENDER ==================== */
+function setStop(el, c, f) {
+  el.setAttribute('stop-color',
+    'rgb(' + Math.min(255, Math.round(c[0] * f)) + ',' + Math.min(255, Math.round(c[1] * f)) + ',' + Math.min(255, Math.round(c[2] * f)) + ')');
+}
+function render() {
+  const br = Math.sin(breath.phase);
+  const bs = 1 + breath.amp * br;
+
+  // giggle sallanması
+  let swayX = 0, swayRot = 0;
+  const gt = simTime - giggleT0;
+  if (gt >= 0 && gt < CONFIG.giggle.duration) {
+    const env = (1 - gt / CONFIG.giggle.duration) * MS;
+    swayX = Math.sin(gt * CONFIG.giggle.freq) * CONFIG.giggle.swayX * env;
+    swayRot = Math.sin(gt * CONFIG.giggle.freq - 0.7) * CONFIG.giggle.swayRot * env;
+  }
+  fx.setAttribute('transform', 'translate(' + (bodyS.x + swayX).toFixed(2) + ' ' + bodyS.y.toFixed(2) + ') rotate(' + (rotS.x + swayRot).toFixed(2) + ')');
+  squashG.setAttribute('transform', 'scale(' + (sqX.x * bs).toFixed(4) + ' ' + (sqY.x * bs).toFixed(4) + ')');
+  eyeGroupEl.setAttribute('transform', 'translate(0 ' + (br * 1.3).toFixed(2) + ')'); // gözlerin ortak mikro kayması
+
+  // zemin gölgesi
+  const shk = clamp(1 + bodyS.y / 70, 0.55, 1);
+  floorSh.setAttribute('rx', (50 * shk).toFixed(1));
+  floorSh.setAttribute('cx', ((bodyS.x + swayX) * 0.35).toFixed(1));
+  floorSh.setAttribute('opacity', (0.16 * shk).toFixed(3));
+
+  // gövde renk nabzı (nefesle eşzamanlı, %2-4)
+  const bf = 1 + CONFIG.breath.brightPulse * br * (talking ? 1.4 : 1);
+  setStop(gs0, CONFIG.colors.light, bf);
+  setStop(gs1, CONFIG.colors.mid, bf);
+  setStop(gs2, CONFIG.colors.dark, bf);
+  glowEl.setAttribute('opacity', Math.min(0.26, 0.20 + 0.05 * br * (talking ? 1.3 : 1)).toFixed(3));
+
+  // göz çifti
+  const C = CONFIG.spiral;
+  const ang = (spin.acc + spin.rot) * Math.PI / 180;
+  const cosA = Math.cos(ang);
+  const vis = clamp(cosA * 3.5, 0, 1);          // 90-270° arası tamamen gizli
+  let sBlend = 0, focusN = 0, dashProg = 0, sprAng = 0;
+  if (spiral.active) {
+    const st = simTime - spiral.t0;
+    sBlend = sstep(st, C.morphIn0, C.morphIn1) * (1 - sstep(st, C.morphOut0, C.morphOut1));
+    focusN = sstep(st, 0, C.focusIn) * (1 - sstep(st, C.focusOutStart, C.focusOutStart + C.focusOutDur));
+    dashProg = clamp((st - C.dashStart) / C.dashDur, 0, 1);
+    sprAng = dashProg * C.rotEnd;
+  }
+  const tLook = clamp(lookS.x / CONFIG.look.maxOffset, -1, 1);
+
+  for (const E of EYES) {
+    const s = E.side;
+    // pozisyon + KESİN KURAL clamp'i (göz gövde içinde kalır)
+    let px = s * eyeOX + lookS.x, py = eyeOY + lookS.y;
+    const d = Math.hypot(px, py);
+    if (d > eyeMaxD) { px = px / d * eyeMaxD; py = py / d * eyeMaxD; }
+    E.g.setAttribute('transform', 'translate(' + px.toFixed(2) + ' ' + py.toFixed(2) + ')');
+    E.g.setAttribute('opacity', vis.toFixed(3));
+
+    const near = 1 + s * tLook * CONFIG.eye.nearScale;                 // yakın/uzak perspektif
+    const tilt = -s * CONFIG.eye.baseTilt + tLook * CONFIG.eye.maxLookTilt; // içe eğim + ortak bakış tilt'i
+    let bv = 1;
+    if (blink.active) {
+      const o = s > 0 ? CONFIG.eye.syncDelay : 0;
+      bv = blinkValue(simTime - blink.t0 - o);
+      if (blink.secondAt > 0) bv = Math.min(bv, blinkValue(simTime - blink.secondAt - o));
+    }
+    const sy = Math.max(0.02, bv * (1 - C.narrow * focusN));
+    E.inner.setAttribute('transform',
+      'rotate(' + tilt.toFixed(2) + ') scale(' + (near * cosA * eyeS.x).toFixed(4) + ' ' + (near * sy * eyeS.x).toFixed(4) + ')');
+
+    E.cap.setAttribute('opacity', ((1 - hBlend) * (1 - sBlend)).toFixed(3));
+    E.hap.setAttribute('opacity', hBlend.toFixed(3));
+    E.spr.setAttribute('opacity', sBlend.toFixed(3));
+    E.sprPath.setAttribute('stroke-dashoffset', (100 * (1 - dashProg)).toFixed(1));
+    E.spr.setAttribute('transform', 'rotate(' + sprAng.toFixed(1) + ')');
+
+    // temas gölgesi (gövde kenarına yaklaştıkça solar)
+    const ds = Math.hypot(px, py + 24);
+    const shFade = 1 - sstep(ds, 74, 88);
+    E.shadowEl.setAttribute('opacity', (CONFIG.eye.shadowOpacity * shFade * (1 - 0.5 * sBlend)).toFixed(3));
+  }
+
+  // baş dönmesi yıldızları
+  if (spiral.active) {
+    const st = simTime - spiral.t0;
+    const dv = sstep(st, C.starIn0, C.starIn1) * (1 - sstep(st, C.starOut0, C.starOut1));
+    dizzyEl.setAttribute('opacity', dv.toFixed(3));
+    for (let i = 0; i < stars.length; i++) {
+      const a = simTime * C.starSpeed + i * TAU / stars.length;
+      const sxp = Math.cos(a) * C.starRadius;
+      const syp = C.starY + Math.sin(a) * C.starRY;
+      const sc = stars[i].base * (0.8 + 0.25 * Math.sin(simTime * 9 + i * 2.1));
+      stars[i].el.setAttribute('transform',
+        'translate(' + sxp.toFixed(1) + ' ' + syp.toFixed(1) + ') rotate(' + (simTime * 160 + i * 120).toFixed(0) + ') scale(' + sc.toFixed(2) + ')');
+    }
+  } else {
+    dizzyEl.setAttribute('opacity', '0');
+  }
+
+  // el + saat ("süre tut" sırasında nadiren beliriyor)
+  const H = CONFIG.hand;
+  if (hand.active) {
+    const t = simTime - hand.t0;
+    let p = 0, glanceTilt = 0;
+    if (hand.phase === 'rise') { p = sstep(t, 0, H.riseTime); }
+    else if (hand.phase === 'hold') {
+      p = 1;
+      glanceTilt = Math.sin(clamp(t / H.holdTime, 0, 1) * Math.PI) * 8; // saate bakarken hafif çevirme
+    } else if (hand.phase === 'fall') { p = 1 - sstep(t, 0, H.fallTime); }
+    const y = H.yDown + (H.yUp - H.yDown) * p;
+    handG.setAttribute('opacity', p.toFixed(3));
+    handG.setAttribute('transform', 'translate(' + H.x + ' ' + y.toFixed(1) + ') rotate(' + glanceTilt.toFixed(1) + ') scale(' + (0.7 + 0.3 * p).toFixed(3) + ')');
+  } else {
+    handG.setAttribute('opacity', '0');
+  }
+}
+
+/* ==================== 17) ANA DÖNGÜ (rAF + sabit zaman adımı) ==================== */
+const STEP = 1 / 120;
+let lastT = performance.now(), accT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - lastT) / 1000;
+  lastT = now;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.25) dt = 0.25;
+  if (running) {
+    accT += dt;
+    let n = 0;
+    while (accT >= STEP && n < 48) { update(STEP); accT -= STEP; n++; }
+    if (n >= 48) accT = 0;
+  }
+  render();
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
