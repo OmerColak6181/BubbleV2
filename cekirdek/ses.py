@@ -56,6 +56,22 @@ def _cumlelere_bol(metin):
     return [p.strip() for p in parcalar if p and p.strip()]
 
 
+def _oynat_komutu(dosya):
+    """(argv, env) döner; oynatıcı yoksa None. Windows'ta ffplay/mpv yoksa PowerShell MediaPlayer."""
+    k = _oynatici()
+    if k:
+        return k + [dosya], None
+    if os.name == "nt":
+        betik = ("Add-Type -AssemblyName presentationCore;$p=New-Object System.Windows.Media.MediaPlayer;"
+                 "$p.Open([uri]$env:BUBBLE_MP3);$t=0;"
+                 "while(-not $p.NaturalDuration.HasTimeSpan -and $t -lt 50){Start-Sleep -m 100;$t++};$p.Play();"
+                 "if($p.NaturalDuration.HasTimeSpan){Start-Sleep -m ([int]$p.NaturalDuration.TimeSpan.TotalMilliseconds+300)};$p.Close()")
+        env = dict(os.environ)
+        env["BUBBLE_MP3"] = dosya
+        return ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", betik], env
+    return None
+
+
 def _oynatici():
     if shutil.which("ffplay"):
         return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]
@@ -85,7 +101,7 @@ class Ses:
     def konus(self, metin):
         if not self.aktif:
             return
-        if _oynatici() is None:
+        if _oynat_komutu("x") is None:
             print("[ses] ffplay veya mpv bulunamadı: sudo apt install mpv")
             return
         for cumle in _cumlelere_bol(_temizle(metin or "")):
@@ -160,15 +176,16 @@ class Ses:
                 continue
             if nesil != self._nesil:
                 continue
-            komut = _oynatici()
-            if komut is None:
+            oyn = _oynat_komutu(dosya)
+            if oyn is None:
                 continue
             self._durum(True)
             try:
                 self._proc = subprocess.Popen(
-                    komut + [dosya],
+                    oyn[0], env=oyn[1],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
                 )
                 self._proc.wait()
             except Exception as e:

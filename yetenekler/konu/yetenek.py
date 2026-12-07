@@ -157,11 +157,8 @@ class KonuYetenegi(TemelYetenek):
 
     @staticmethod
     def _bildir(mesaj: str):
-        try:
-            subprocess.Popen(["notify-send", "Bubble", mesaj],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            pass
+        from cekirdek import platform_uyum
+        platform_uyum.bildirim(mesaj)
 
     # ------------------------------------------------------------------
     # AI (arastirma yeteneğiyle aynı yapılandırma zinciri)

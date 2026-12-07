@@ -9,7 +9,7 @@ import time
 
 from yetenekler.temel_yetenek import TemelYetenek
 
-KOK = os.path.expanduser("~/bubble/yokluk")
+KOK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "yokluk")
 TETIK = os.path.join(KOK, "tetik.txt")
 AYAR = os.path.join(KOK, "ayar.json")
 
@@ -110,6 +110,8 @@ class YoklukYetenegi(TemelYetenek):
 
     # ---- iç ----
     def _hazirla(self):
+        if os.name == "nt":
+            return None, "Yokluk modu şimdilik sadece Linux'ta var."
         with self._kilit:
             if self.mod:
                 return self.mod, None
@@ -144,10 +146,8 @@ class YoklukYetenegi(TemelYetenek):
 
     def _rapor(self, metin):
         self.sonRapor = metin
-        try:
-            subprocess.Popen(["notify-send", "Bubble", metin])
-        except Exception:
-            pass
+        from cekirdek import platform_uyum
+        platform_uyum.bildirim(metin)
 
     def _tetikDongu(self):
         while True:

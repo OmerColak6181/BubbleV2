@@ -28,6 +28,7 @@ from PyQt6.QtCore import QObject, QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QLabel, QMessageBox
 
 from cekirdek import ayarlar_deposu as depo
+from cekirdek import platform_uyum as uyum
 
 logger = logging.getLogger("maskot_etkilesim")
 
@@ -75,6 +76,8 @@ def _calistir(argv, zaman_asimi: int = 4) -> subprocess.CompletedProcess:
 
 def ses_degistir(yuzde: int) -> str:
     """Sistem sesini yuzde kadar değiştirir (+/-). OSD metni döner."""
+    if os.name == "nt":
+        return uyum.ses_degistir(yuzde)
     if shutil.which("wpctl"):
         hedef = "@DEFAULT_AUDIO_SINK@"
         if yuzde > 0:
@@ -105,6 +108,8 @@ def ses_degistir(yuzde: int) -> str:
 
 def parlaklik_degistir(yuzde: int) -> str:
     """Ekran parlaklığını yuzde kadar değiştirir (+/-). OSD metni döner."""
+    if os.name == "nt":
+        return uyum.parlaklik_degistir(yuzde)
     if shutil.which("brightnessctl"):
         cikti = _calistir(["brightnessctl", "-m"]).stdout.strip().split(",")
         try:

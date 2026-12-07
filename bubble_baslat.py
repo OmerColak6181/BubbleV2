@@ -33,7 +33,9 @@ from pathlib import Path
 # Wayland'da pencereyi koddan taşımak (move) çalışmaz, fareyle sürükleme ve
 # klonların gezinmesi bozulur. XWayland (xcb) ile çalışır. Gerekirse:
 #   sudo apt install libxcb-cursor0
-os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+os.chdir(Path(__file__).resolve().parent)
 
 from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication

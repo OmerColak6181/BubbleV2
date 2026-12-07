@@ -6,3 +6,6 @@ flask-sock
 pynput
 numpy
 sounddevice
+pygame
+edge-tts
+opencv-contrib-python

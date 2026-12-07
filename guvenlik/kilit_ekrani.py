@@ -34,6 +34,7 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton
                              QVBoxLayout, QWidget)
 
 from cekirdek import ayarlar
+from cekirdek import platform_uyum
 from guvenlik.kamera import KameraOturumu
 
 SCAN_ARALIK_SN = 1.2
@@ -307,10 +308,7 @@ class KilitEkrani(QWidget):
 
     def _gercek_kilide_dus(self) -> None:
         self._tarama_bitir("")
-        try:
-            subprocess.Popen(["loginctl", "lock-session"])
-        except Exception:
-            pass
+        platform_uyum.os_kilitle()
         self._kapat()
 
     def _kapat(self) -> None:
