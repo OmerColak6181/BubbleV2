@@ -9,10 +9,14 @@ const crypto = require('crypto');
 
 const BUBBLE_CHAT_URL = 'http://127.0.0.1:8768/api/chat';
 const BUBBLE_ZAMAN_ASIMI = 75000; // Python tarafı 60sn'de pes ediyor, biz biraz daha bekleriz
-const KENDI_LID = '112738697224219@lid';
+// Kendi @lid kimliğin: ortam değişkeni (WHATSAPP_KENDI_LID) ya da bağlanınca client.info'dan okunur.
+function kendiLid() {
+  if (process.env.WHATSAPP_KENDI_LID) return process.env.WHATSAPP_KENDI_LID;
+  try { return (client.info && client.info.lid && client.info.lid._serialized) || null; } catch (_) { return null; }
+}
 const BOT_ISARETI = '\u200B';
 const SEND_SERVER_PORT = 8766;
-const PRINT_LINK = 'https://omercolak-1.taileb5ac6.ts.net/';
+const PRINT_LINK = process.env.YAZDIRMA_LINKI || ''; // boşsa yazdırma yanıtı kapalı
 const GECMIS_DOSYA = path.join(__dirname, 'gecmis.json');
 const ARSIV_DIZINI = path.join(__dirname, 'arsiv'); // her sohbet/grup için AYRI dosya
 const MAKS_MESAJ_PER_SOHBET = 20000;
@@ -245,7 +249,7 @@ async function mesajiKaydet(msg) {
   if (!digerTarafJid || ARSIVE_GIRMEYENLER.includes(digerTarafJid) || digerTarafJid.endsWith('@newsletter')) return;
   if (SISTEM_MESAJ_TIPLERI.has(msg.type)) return;
   const benim = client.info && client.info.wid ? client.info.wid._serialized : null;
-  if (digerTarafJid === benim || digerTarafJid === KENDI_LID) return; // kendine yazdığın komutlar arşive girmez
+  if (digerTarafJid === benim || (kendiLid() && digerTarafJid === kendiLid())) return; // kendine yazdığın komutlar arşive girmez
 
   const isim = await sohbetAdiBul(msg, digerTarafJid);
   const grup = digerTarafJid.endsWith('@g.us');
@@ -275,7 +279,7 @@ async function gecmisiCek(sohbetBasina) {
     }
     sohbetler = sohbetler.filter(c => {
       const j = c.id && c.id._serialized;
-      return j && !ARSIVE_GIRMEYENLER.includes(j) && !j.endsWith('@newsletter') && j !== benim && j !== KENDI_LID;
+      return j && !ARSIVE_GIRMEYENLER.includes(j) && !j.endsWith('@newsletter') && j !== benim && j !== kendiLid();
     });
     yedekDurum.toplam = sohbetler.length;
     for (const chat of sohbetler) {
@@ -490,7 +494,7 @@ client.on('message_create', async (msg) => {
   mesajiKaydet(msg).catch(err => console.error('mesajiKaydet hatası:', err.message));
 
   const benimJid = client.info.wid._serialized;
-  const kendineMi = msg.from === benimJid && (msg.to === benimJid || msg.to === KENDI_LID);
+  const kendineMi = msg.from === benimJid && (msg.to === benimJid || (kendiLid() && msg.to === kendiLid()));
 
   console.log('DEBUG from:', msg.from, '| to:', msg.to, '| benimJid:', benimJid, '| fromMe:', msg.fromMe, '| kendineMi:', kendineMi);
 
@@ -520,7 +524,7 @@ client.on('message_create', async (msg) => {
   const grupMu = msg.from.endsWith('@g.us');
   if (!msg.fromMe && !grupMu && msg.body && msg.body.trim().length > 0) {
     const niyetVar = yazdirmaNiyetiVarMi(msg.body);
-    if (niyetVar) {
+    if (niyetVar && PRINT_LINK) {
       await client.sendMessage(msg.from, `Merhaba! Yazdırmak istediğin dosyayı şu adresten yükleyebilirsin: ${PRINT_LINK}`);
     }
   }

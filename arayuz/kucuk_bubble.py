@@ -24,6 +24,12 @@ kendisi taşıyor - böylece web sayfası pointer olaylarını kesintisiz
 almaya devam ediyor ve JS kendi tık/sürükleme eşiğine (8px) göre
 karar verebiliyor (bkz. bubble_yuz.html, dragThresholdPx).
 
+GÖZ TIKLAMA + TEKERLEK (2026-12-01): bubble_yuz.html / bubble_baloncuk.html
+tıklanan gözü bulup köprüye `gozTiklandi("sol"|"sag"|"")` diyor, tekerlek
+olayını da `tekerlek(delta)` ile yolluyor. Burada sadece `goz_tiklandi` ve
+`tekerlek` sinyallerine çevriliyor; ne yapılacağına arayuz/maskot_etkilesim.py
+karar veriyor.
+
 konusuyor: hologram_sunucu.py / panel.py / whatsapp_koprusu.py,
 çekirdek bir mesajı işlerken set_konusuyor(True/False) çağırıyor -
 eskiden ağız/diş animasyonu tetiklerdi, artık mascotun nefes alma
@@ -45,6 +51,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebChannel import QWebChannel
 
 from arayuz import tema as _tema
+from arayuz.ritim import RitimIzleyici
 
 BOYUT = 100
 YAKINLIK_ESIGI_PX = 130  # imleç pencere merkezine bu mesafenin içine girince mascot fark etsin;
@@ -105,6 +112,8 @@ class KucukKopru(QObject):
     """
 
     tiklandiSinyali = pyqtSignal()
+    gozSinyali = pyqtSignal(str)        # "sol" | "sag" | "" (gövde)
+    tekerlekSinyali = pyqtSignal(float)  # ham kaydırma (1 çentik ~ 100, yukarı = negatif)
 
     def __init__(self, pencere: QWidget):
         super().__init__(pencere)
@@ -133,6 +142,14 @@ class KucukKopru(QObject):
     def tiklandi(self) -> None:
         self.tiklandiSinyali.emit()
 
+    @pyqtSlot(str)
+    def gozTiklandi(self, taraf: str) -> None:
+        self.gozSinyali.emit(taraf if taraf in ("sol", "sag") else "")
+
+    @pyqtSlot(float)
+    def tekerlek(self, delta: float) -> None:
+        self.tekerlekSinyali.emit(float(delta))
+
     def _konumu_guncelle(self) -> None:
         if not self._suruklemede:
             return
@@ -142,6 +159,8 @@ class KucukKopru(QObject):
 
 class KucukBubble(QWidget):
     tiklandi = pyqtSignal()
+    goz_tiklandi = pyqtSignal(str)   # "sol" | "sag" | "" - bkz. arayuz/maskot_etkilesim.py
+    tekerlek = pyqtSignal(float)     # imleç Bubble üstündeyken fare tekerleği
     gorunum_degisti = pyqtSignal(str)
     _menu_islevleri = {}   # menu_baglan() ile doldurulur
     _pet_renk = None
@@ -174,6 +193,8 @@ class KucukBubble(QWidget):
         # --- QWebChannel köprüsü (sürükleme + tıklama) ---
         self._kopru = KucukKopru(self)
         self._kopru.tiklandiSinyali.connect(self.tiklandi.emit)
+        self._kopru.gozSinyali.connect(self.goz_tiklandi.emit)
+        self._kopru.tekerlekSinyali.connect(self.tekerlek.emit)
         self._kanal = QWebChannel(self.view.page())
         self._kanal.registerObject("kucukKopru", self._kopru)
         self.view.page().setWebChannel(self._kanal)
@@ -213,6 +234,12 @@ class KucukBubble(QWidget):
         self._yakinlik_zamanlayici.setInterval(80)  # ~12 Hz - göz atış için yeterli, ucuz
         self._yakinlik_zamanlayici.timeout.connect(self._imleci_takip_et)
         self._yakinlik_zamanlayici.start()
+
+        # --- ritim modu: müzik çalarken kulaklık + vuruşa tepki (klonlarda yok) ---
+        self._ritim = None
+        if type(self) is KucukBubble:
+            self._ritim = RitimIzleyici(self.view)
+            self._ritim.baslat()
 
     def _imleci_takip_et(self) -> None:
         # NOT: burada bilerek self.isVisible() kontrolü YOK - frameless +
@@ -286,6 +313,9 @@ class KucukBubble(QWidget):
     def _yuklendi(self, basarili: bool) -> None:
         if basarili and self._pet_renk:
             self.renk_uygula(self._pet_renk)
+        # görünüm değişip sayfa yenilenirse kulaklık durumu kaybolmasın
+        if basarili and getattr(self, "_ritim", None) and self._ritim._muzik:
+            self._ritim._js_muzik(True)
 
     def _sag_tik_menusu(self, konum) -> None:
         f = self._menu_islevleri
@@ -324,6 +354,7 @@ class KucukBubble(QWidget):
         fare_oyun = menu.addAction("Fare kovalamacayı durdur" if ky.fare_oyunu.calisiyor()
                                    else "Fare kovalamaca oyununu başlat")
         ayar = ekle("Ayarlar / Tema…", "ayarlar_ac")
+        maskot_ayar = ekle("Maskot ayarları (tekerlek, sağ göz)…", "maskot_ayarlari")
         menu.addSeparator()
         cikis = menu.addAction("Çıkış")
 
@@ -349,7 +380,8 @@ class KucukBubble(QWidget):
             _tema.ayar_yaz(sessiz=sessiz.isChecked())
         else:
             anahtar = {sohbet: "sohbet_ac", holo: "hologram_ac", mik: "mikrofon",
-                       gorev: "gorevler", ayar: "ayarlar_ac"}.get(secilen)
+                       gorev: "gorevler", ayar: "ayarlar_ac",
+                       maskot_ayar: "maskot_ayarlari"}.get(secilen)
             islev = f.get(anahtar)
             if islev is not None:
                 try:

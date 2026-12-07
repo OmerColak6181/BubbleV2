@@ -48,3 +48,42 @@ def kareler_yakala(adet: int, cihaz_no: int = 0, aralik_sn: float = 0.25,
         time.sleep(aralik_sn)
     kamera.release()
     return kareler
+
+
+class KameraOturumu:
+    """Kamerayı birkaç saniye AÇIK tutup tekrar tekrar kare okumak için
+    (kilit ekranı taraması, 'kameraya bak' bekleme penceresi). Her karede
+    kamerayı açıp kapatmaktan çok daha hafif. İş bitince kapat() şart."""
+
+    def __init__(self, cihaz_no: int = 0, isinma_kare: int = _ISINMA_KARE):
+        self._cihaz = cihaz_no
+        self._isinma = isinma_kare
+        self._kamera = None
+
+    @property
+    def acik(self) -> bool:
+        return self._kamera is not None
+
+    def ac(self) -> bool:
+        kamera = cv2.VideoCapture(self._cihaz)
+        if not kamera.isOpened():
+            kamera.release()
+            return False
+        for _ in range(self._isinma):
+            kamera.read()
+        self._kamera = kamera
+        return True
+
+    def kare(self):
+        if self._kamera is None:
+            return None
+        # Arada beklenen sürede biriken eski kareleri at, güncel kareyi al.
+        for _ in range(2):
+            self._kamera.grab()
+        basarili, kare = self._kamera.read()
+        return kare if basarili else None
+
+    def kapat(self) -> None:
+        if self._kamera is not None:
+            self._kamera.release()
+            self._kamera = None

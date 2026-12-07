@@ -46,8 +46,12 @@ class PaylasimliYurutucu:
         self._worker = None
         self._calisan_mesaj = ""
         self._sira = deque()
+        self.ses = None  # cekirdek/ses.py: verilirse cevaplar sesli okunur (bubble_baslat.py bağlar)
         self._takili = []  # zaman aşımıyla bırakılan, hâlâ çalışıyor olabilecek worker'lar
         self._kilit = threading.Lock()
+        # Özel modlar (örn. sosyal paylaşım oturumu): kanca(mesaj, yanit_cb, hata_cb, bitti_cb) -> True ise
+        # mesajı kendisi cevaplamıştır, normal planlayıcıya/sohbet AI'sına gitmez. Ana Qt thread'inde çağrılır.
+        self.mod_kancalari = []
 
     # ------------------------------------------------------------------
 
@@ -58,8 +62,17 @@ class PaylasimliYurutucu:
         Döner: True = kabul edildi (çalışıyor ya da sırada), False = sıra dolu.
         sirada_cb(n): istek sıraya alındıysa bir kez çağrılır (n = sıra numarası, 1 = bir sonraki).
         yanit_hazir_cb / hata_olustu_cb / bitti_cb: sırası gelip işlenince çağrılır."""
+        if self.ses is not None:
+            self.ses.sustur()  # yeni mesaj gelince eski konuşma kesilir
         gorev = {"mesaj": mesaj, "yanit": self._kayitli_yanit(yanit_hazir_cb),
                  "hata": hata_olustu_cb, "bitti": bitti_cb}
+        for kanca in self.mod_kancalari:
+            try:
+                if kanca(mesaj, gorev["yanit"], hata_olustu_cb, bitti_cb):
+                    self._hafizaya_yaz("kullanici", mesaj)
+                    return True
+            except Exception:
+                logger.exception("mod kancası hatası")
         sira_no = 0
         with self._kilit:
             if self._worker is None:
@@ -81,15 +94,18 @@ class PaylasimliYurutucu:
         return True
 
     def _kayitli_yanit(self, cb):
-        """Cevap verilince konuşma günlüğüne de yazar (hafıza yoksa cb'yi olduğu gibi döner)."""
-        if self.hafiza is None:
-            return cb
-
+        """Cevap verilince konuşma günlüğüne yazar ve (ses bağlıysa) sesli okur."""
         def sarmal(metin, *args):
-            try:
-                self.hafiza.konusma_ekle("asistan", metin)
-            except Exception:
-                logger.exception("konuşma günlüğü (asistan) yazılamadı")
+            if self.hafiza is not None:
+                try:
+                    self.hafiza.konusma_ekle("asistan", metin)
+                except Exception:
+                    logger.exception("konuşma günlüğü (asistan) yazılamadı")
+            if self.ses is not None:
+                try:
+                    self.ses.konus(metin)
+                except Exception:
+                    logger.exception("sesli okuma hatası")
             cb(metin, *args)
         return sarmal
 

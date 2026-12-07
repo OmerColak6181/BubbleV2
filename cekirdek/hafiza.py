@@ -18,7 +18,7 @@ REDDEDİLİR; konuşma günlüğünde de bu tür diziler [gizli] ile değiştiri
 Konuşma ve anılar sohbet sırasında buluttaki yapay zekaya gönderilebilir.
 
 Dosyalar: ~/.cache/masaustu-pet/konusma.json ve hafiza.json
-Obsidian klasörü: BUBBLE_VAULT ortam değişkeni (varsayılan: Obsidian Notes/Notlar).
+Obsidian klasörü: BUBBLE_VAULT ortam değişkeni ya da ilk kurulumda verilen ayar (yoksa Obsidian'a yazılmaz).
 """
 
 import json
@@ -30,12 +30,13 @@ import time
 import uuid
 from pathlib import Path
 
+from cekirdek import ayarlar
+
 logger = logging.getLogger("cekirdek.hafiza")
 
 _KOK = Path(os.environ.get("BUBBLE_VERI_KLASORU", str(Path.home() / ".cache" / "masaustu-pet")))
 KONUSMA_YOLU = _KOK / "konusma.json"
 ANI_YOLU = _KOK / "hafiza.json"
-_VARSAYILAN_VAULT = "/home/omercolak/Belgeler/Obsidian Notes/Notlar"
 
 MAKS_KONUSMA = 300
 MAKS_ANI = 300
@@ -87,7 +88,8 @@ class Hafiza:
     def __init__(self, konusma_yolu: Path = KONUSMA_YOLU, ani_yolu: Path = ANI_YOLU, vault=None):
         self._konusma_yolu = Path(konusma_yolu)
         self._ani_yolu = Path(ani_yolu)
-        self._vault = Path(vault or os.environ.get("BUBBLE_VAULT") or _VARSAYILAN_VAULT)
+        yol = vault or os.environ.get("BUBBLE_VAULT") or ayarlar.oku("vault", "")
+        self._vault = Path(yol).expanduser() if yol else None
         self._kilit = threading.RLock()
         self._konusma = self._oku(self._konusma_yolu)
         self._anilar = self._oku(self._ani_yolu)
@@ -228,7 +230,7 @@ class Hafiza:
     def _vault_yaz(self) -> None:
         """Anıları Obsidian'a okunabilir not olarak yazar (klasör yoksa sessizce atlar)."""
         try:
-            if not self._vault.is_dir():
+            if self._vault is None or not self._vault.is_dir():
                 return
             klasor = self._vault / "Bubble"
             klasor.mkdir(exist_ok=True)

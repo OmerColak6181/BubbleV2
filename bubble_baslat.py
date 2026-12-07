@@ -27,6 +27,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 # Wayland'da pencereyi koddan taşımak (move) çalışmaz, fareyle sürükleme ve
@@ -34,12 +35,13 @@ from pathlib import Path
 #   sudo apt install libxcb-cursor0
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
 from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor, QBrush, QAction
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 
+from cekirdek import ayarlar
 from cekirdek.baglam import BaglamYoneticisi
 from cekirdek.hafiza import Hafiza
 from cekirdek.yetenek_kayit import YetenekKayit
@@ -62,8 +64,10 @@ from arayuz.mail_notu import MailNotCikarici
 from arayuz.arka_plan import ArkaPlanYoneticisi
 from arayuz.sesli_komut import SesliKomut
 from arayuz.yazi_ses import YaziSes
-from arayuz.sohbet_penceresi import SohbetPenceresi
+from arayuz.sohbet_penceresi import SohbetPenceresi, MiniSohbet
+from arayuz.maskot_etkilesim import MaskotEtkilesim
 from arayuz import tema as tema_modulu
+from cekirdek.ses import Ses
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("bubble_baslat")
@@ -96,6 +100,14 @@ def cekirdegi_kur():
     yurutucu = Yurutucu(yetenek_kayit, baglam)
 
     return yetenek_kayit, niyet_analizci, yurutucu, baglam
+
+
+class SesKoprusu(QObject):
+    """Ses iş parçacığından gelen 'konuşuyor' bilgisini Qt ana iş parçacığına taşır."""
+    durum = pyqtSignal(bool)
+
+
+SES_KAPALI_DOSYASI = Path(os.path.expanduser("~/.config/bubble-ses-kapali"))
 
 
 class HologramBaslatici:
@@ -231,6 +243,16 @@ def tepsi_ikonunu_kur(app: QApplication, kucuk: KucukBubble, hologram: "Hologram
 def main() -> None:
     print("Bubble çekirdeği kuruluyor...\n")
     env_dosyasini_yukle()
+
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+
+    # Yeni kullanıcı: ad / API anahtarı sorulur (kişisel veri koda gömülü değil).
+    if ayarlar.ilk_kurulum_gerekli():
+        from arayuz import ilk_kurulum
+        if not ilk_kurulum.calistir():
+            return
+
     yetenek_kayit, niyet_analizci, yurutucu, baglam = cekirdegi_kur()
 
     if not yetenek_kayit.kayitli:
@@ -244,9 +266,6 @@ def main() -> None:
             "yetenekler/gui/yetenek.py bulunamadı ya da yüklenemedi - "
             "riskli adımlar için onay isteği otomatik reddedilecek."
         )
-
-    app = QApplication(sys.argv)
-    app.setQuitOnLastWindowClosed(False)
 
     kucuk = KucukBubble()
 
@@ -290,6 +309,24 @@ def main() -> None:
     if notlar_yetenegi is not None:
         notlar_yetenegi.yonetici_baglan(notlar)
 
+    # Instagram paylaşım kuyruğu: sadece sahibe açık (BUBBLE_SOSYAL=1 yoksa hiç bağlanmaz)
+    sosyal_oturum = None
+    if os.environ.get("BUBBLE_SOSYAL", "0") == "1":
+        sosyal_yetenegi = yetenek_kayit.yetenegi_getir("sosyal")
+        if sosyal_yetenegi is not None:
+            from arayuz.sosyal_yonetici import SosyalYonetici
+            from arayuz.sosyal_oturum import SosyalOturum
+            sosyal_yonetici = SosyalYonetici()
+            sosyal_yetenegi.yonetici_baglan(sosyal_yonetici)
+            # "beraber yapma" modu: sohbetten gelen mesajları paylaşım oturumu açıkken kendisi cevaplar
+            sosyal_oturum = SosyalOturum(sosyal_yonetici)
+            paylasimli.mod_kancalari.append(sosyal_oturum.kanca)
+
+    # Sorun çözücü: hata resmi/sorun -> aşamalı araştırma (arka planda, sohbetten "bu hatayı çözelim" ile)
+    from arayuz.sorun_yonetici import SorunYonetici
+    sorun_yonetici = SorunYonetici(yetenek_kayit.yetenegi_getir("arastirma"))
+    paylasimli.mod_kancalari.append(sorun_yonetici.kanca)
+
     postit = PostItYoneticisi()
     ders_yetenegi = yetenek_kayit.yetenegi_getir("ders_notlari")
     if ders_yetenegi is not None:
@@ -303,6 +340,23 @@ def main() -> None:
     if not yuz_izleyici.kayitli_mi():
         print("Yüz kilidi aktif ama henüz yüzün kaydedilmemiş - sohbette")
         print("'yüzümü kaydet' yazarak kaydedebilirsin.\n")
+
+    # İlk kurulumdan sonra yüzü otomatik kaydet (başarısız olursa bir sonraki açılışta tekrar dener).
+    if ayarlar.oku("yuz_kaydi_bekliyor") and not yuz_izleyici.kayitli_mi():
+        def _ilk_yuz_kaydi() -> None:
+            print("Yüzünü kaydediyorum, kameraya bak...")
+            try:
+                sonuc = yuz_izleyici.yuzumu_kaydet()
+            except Exception as hata:
+                sonuc = {"basarili": False, "hata": str(hata)}
+            if sonuc.get("basarili"):
+                ayarlar.yaz(yuz_kaydi_bekliyor=False)
+                print("Yüzün kaydedildi.")
+            else:
+                print(f"Yüz kaydı olmadı ({sonuc.get('hata', '?')}). Sohbette 'yüzümü kaydet' yaz.")
+
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(3000, lambda: threading.Thread(target=_ilk_yuz_kaydi, daemon=True).start())
 
     hologram = HologramBaslatici(HOLOGRAM_DOSYASI)
     kucuk.show()
@@ -324,6 +378,10 @@ def main() -> None:
     tepsi = tepsi_ikonunu_kur(app, kucuk, hologram, yuz_izleyici, sesli)
     sesli.tepsi_baglan(tepsi)
     yazi_ses.tepsi_baglan(tepsi)
+    if sosyal_oturum is not None:
+        sosyal_oturum.tepsi_baglan(tepsi)
+    sorun_yonetici.tepsi_baglan(tepsi)
+    sorun_yonetici.acilista_kontrol()
     sohbet.ses_baglan(yazi_ses)
 
     # Tepsi menüsünün en başına "Sohbeti Aç"
@@ -331,6 +389,35 @@ def main() -> None:
     sohbet_eylemi = QAction("Sohbeti Aç", tepsi_menusu)
     sohbet_eylemi.triggered.connect(lambda: sohbet.goster())
     tepsi_menusu.insertAction(tepsi_menusu.actions()[0], sohbet_eylemi)
+
+    # Sesli cevap (edge-tts): konuşurken maskotun ağzı oynar, tepsiden açılıp kapanır.
+    ses_koprusu = SesKoprusu()
+    ses_koprusu.durum.connect(kucuk.set_konusuyor)
+    ses = Ses(konusuyor_degisti=ses_koprusu.durum.emit)
+    ses.aktif = not SES_KAPALI_DOSYASI.exists()
+    app.aboutToQuit.connect(ses.sustur)
+    paylasimli.ses = ses  # hologram, WhatsApp ve sohbet penceresi cevapları buradan sesli okunur
+    yuz_izleyici.ses_baglan(ses)  # yüz kilidi sorularını Bubble sesli sorar
+
+    ses_eylemi = QAction("Sesli Cevap", tepsi_menusu)
+    ses_eylemi.setCheckable(True)
+    ses_eylemi.setChecked(ses.aktif)
+
+    def _ses_toggle(acik: bool) -> None:
+        ses.aktif = acik
+        if acik:
+            SES_KAPALI_DOSYASI.unlink(missing_ok=True)
+        else:
+            ses.sustur()
+            SES_KAPALI_DOSYASI.parent.mkdir(parents=True, exist_ok=True)
+            SES_KAPALI_DOSYASI.touch()
+
+    ses_eylemi.toggled.connect(_ses_toggle)
+    tepsi_menusu.insertAction(tepsi_menusu.actions()[1], ses_eylemi)
+
+    ses_dene_eylemi = QAction("Sesi Dene", tepsi_menusu)
+    ses_dene_eylemi.triggered.connect(lambda: ses.konus("Merhaba, ben Bubble. Beni duyabiliyor musun?"))
+    tepsi_menusu.insertAction(tepsi_menusu.actions()[2], ses_dene_eylemi)
 
     def _gorevler_goster() -> None:
         d = paylasimli.durum()
@@ -345,7 +432,13 @@ def main() -> None:
         mikrofon=yazi_ses.dinlemeyi_baslat,
         gorevler=_gorevler_goster,
         ayarlar_ac=lambda: sohbet.goster(True),
+        maskot_ayarlari=lambda: sohbet.goster("maskot"),
     )
+
+    # Küçük Bubble'ın gözleri + tekerlek: sol göz tek tık = mini sohbet, çift tık = büyük sohbet,
+    # sağ göz = ayarlardaki komut, üstünde tekerlek = ses/parlaklık (bkz. arayuz/maskot_etkilesim.py)
+    maskot_etkilesim = MaskotEtkilesim(
+        kucuk, sohbet, lambda: MiniSohbet(paylasimli, yazi_ses, ana=sohbet))
     sohbet.tema_degisti.connect(lambda: kucuk.renk_uygula(tema_modulu.pet_rengi()))
     kucuk.renk_uygula(tema_modulu.pet_rengi())
     notlar.tepsi_baglan(tepsi)

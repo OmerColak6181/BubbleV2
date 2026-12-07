@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Bubble WhatsApp Servisi
-Comment=Bubble'ın WhatsApp köprüsü (whatsapp-web.js)
-Exec=bash -c 'cd /home/omercolak/bubble/whatsapp-servis && exec node index.js'
-Terminal=false
-Hidden=false
-X-GNOME-Autostart-enabled=true
-X-KDE-autostart-after=panel

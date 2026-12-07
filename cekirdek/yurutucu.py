@@ -45,6 +45,17 @@ class Yurutucu:
 
         for adim in plan:
             adim_id = adim["adim_id"]
+            # Planlayıcı bazen "sosyal.taslak_hazirla" gibi birleşik yazar: yetenek ve aksiyona ayır
+            yad = adim.get("yetenek")
+            if isinstance(yad, str) and "." in yad and yad not in self.yetenek_kayit.kayitli:
+                on, _, arka = yad.partition(".")
+                if on in self.yetenek_kayit.kayitli:
+                    adim["yetenek"] = on
+                    ak = str(adim.get("aksiyon") or "")
+                    if not ak or ak == yad:
+                        adim["aksiyon"] = arka
+                    elif ak.startswith(on + "."):
+                        adim["aksiyon"] = ak[len(on) + 1:]
             # "not-sil", "Not Sil", "gecmisi cek" gibi yazımları manifestteki gerçek aksiyon adına çevir.
             # Risk kontrolünden ÖNCE yapılır: yoksa tireli yazım riskli aksiyonun onayını atlatabilirdi.
             adim["aksiyon"] = self._aksiyon_coz(adim.get("yetenek"), adim.get("aksiyon"))

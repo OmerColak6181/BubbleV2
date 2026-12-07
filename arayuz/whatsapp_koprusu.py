@@ -22,7 +22,10 @@ henüz eklenmedi.
 """
 
 import json
+import os
 import threading
+import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PyQt6.QtCore import QObject, pyqtSignal
@@ -80,11 +83,69 @@ class SohbetKoprusu(QObject):
             self._kucuk_bubble.set_konusuyor(deger)
 
 
+# ----------------------------------------------------------------------
+# Müzik sunucusu yardımcıları (müzik sunucusu bunları localhost'tan çağırır)
+
+_MUZIK_OZET_YOLU = Path(os.environ.get("BUBBLE_VERI_KLASORU", str(Path.home() / ".cache" / "masaustu-pet"))) / "muzik_ozet.json"
+_oneri_yetenegi = None
+_oneri_kilit = threading.Lock()
+
+
+def _muzik_oneri(veri: dict) -> dict:
+    """{prompt, sistem, max_tokens} -> {ok, cevap}. Sohbet yeteneğinin NVIDIA->OpenRouter
+    zincirini hafızasız ve personasız kullanır (saf JSON isteyen müzik önerisi için)."""
+    global _oneri_yetenegi
+    prompt = (veri.get("prompt") or "").strip()
+    if not prompt:
+        return {"ok": False, "hata": "boş istek"}
+    try:
+        with _oneri_kilit:
+            if _oneri_yetenegi is None:
+                from yetenekler.sohbet.yetenek import SohbetYetenegi
+                _oneri_yetenegi = SohbetYetenegi()
+        sistem = (veri.get("sistem") or "").strip() or "Sen yardımsever bir asistansın."
+        maks = max(int(veri.get("max_tokens") or 0), 1500)
+        cevap = _oneri_yetenegi.serbest_cevap(sistem, prompt, maks)
+    except Exception as hata:
+        return {"ok": False, "hata": str(hata)}
+    if not cevap:
+        return {"ok": False, "hata": "Yapay zeka sağlayıcılarından cevap alınamadı (NVIDIA_API_KEY / AI_API_KEY kontrol et)."}
+    return {"ok": True, "cevap": cevap}
+
+
+def _muzik_ozeti_kaydet(veri: dict) -> dict:
+    """Dinleme özetlerini son 30 kayıt olarak ~/.cache/masaustu-pet/muzik_ozet.json'a yazar."""
+    ozet = (veri.get("ozet") or "").strip()[:1000]
+    if not ozet:
+        return {"ok": False}
+    try:
+        try:
+            liste = json.loads(_MUZIK_OZET_YOLU.read_text(encoding="utf-8"))
+            if not isinstance(liste, list):
+                liste = []
+        except Exception:
+            liste = []
+        liste.append({"zaman": time.time(), "ozet": ozet})
+        _MUZIK_OZET_YOLU.parent.mkdir(parents=True, exist_ok=True)
+        _MUZIK_OZET_YOLU.write_text(json.dumps(liste[-30:], ensure_ascii=False), encoding="utf-8")
+        return {"ok": True}
+    except Exception as hata:
+        return {"ok": False, "hata": str(hata)}
+
+
 class _IstekHandler(BaseHTTPRequestHandler):
     koprusu: SohbetKoprusu = None  # sunucuyu_baslat() içinde atanır
 
+    def _json_yanitla(self, cevap: dict) -> None:
+        govde = json.dumps(cevap, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(govde)))
+        self.end_headers()
+        self.wfile.write(govde)
+
     def do_POST(self):
-        if self.path != "/api/chat":
+        if self.path not in ("/api/chat", "/api/muzik-oneri", "/api/muzik-guncelle"):
             self.send_response(404)
             self.end_headers()
             return
@@ -95,6 +156,15 @@ class _IstekHandler(BaseHTTPRequestHandler):
             veri = json.loads(ham.decode("utf-8"))
         except json.JSONDecodeError:
             veri = {}
+
+        # Müzik sunucusu yolları: çekirdeği/sırayı/hafızayı KULLANMAZ (sohbet geçmişine karışmaz)
+        if self.path == "/api/muzik-oneri":
+            self._json_yanitla(_muzik_oneri(veri))
+            return
+        if self.path == "/api/muzik-guncelle":
+            self._json_yanitla(_muzik_ozeti_kaydet(veri))
+            return
+
         mesaj = (veri.get("message") or "").strip()
 
         if not mesaj:
@@ -103,12 +173,7 @@ class _IstekHandler(BaseHTTPRequestHandler):
             metin = self.koprusu.mesaj_gonder_ve_bekle(mesaj)
             cevap = {"reply": metin}
 
-        govde = json.dumps(cevap, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(govde)))
-        self.end_headers()
-        self.wfile.write(govde)
+        self._json_yanitla(cevap)
 
     def log_message(self, format, *args):
         pass  # http.server'ın varsayılan stderr loglarını sustur

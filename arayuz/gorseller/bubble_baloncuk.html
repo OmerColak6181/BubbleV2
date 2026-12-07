@@ -127,6 +127,13 @@
           </g>
 
           <!-- El + saat: sadece "süre tut" aktifken, nadiren, saate bakıp geri iniyor -->
+          <g id="phG" opacity="0">
+            <path d="M-88 -6 C-96 -140 98 -140 90 -6" fill="none" stroke="#23232b" stroke-width="9" stroke-linecap="round"/>
+            <rect x="-102" y="-28" width="24" height="48" rx="11" fill="#2b2b35" stroke="#101016" stroke-opacity="0.5" stroke-width="1.5"/>
+            <rect x="78" y="-28" width="24" height="48" rx="11" fill="#2b2b35" stroke="#101016" stroke-opacity="0.5" stroke-width="1.5"/>
+            <rect x="-96" y="-18" width="8" height="28" rx="4" fill="#ff8a57" opacity="0.85"/>
+            <rect x="88" y="-18" width="8" height="28" rx="4" fill="#ff8a57" opacity="0.85"/>
+          </g>
           <g id="handG" opacity="0">
             <circle id="handCircle" cx="0" cy="0" r="11" fill="url(#bodyGrad)" stroke="#9a86d6" stroke-opacity="0.35" stroke-width="1.5"/>
             <circle id="watchFace" cx="0" cy="-16" r="7.5" fill="#fff6ea" stroke="#4a3a6a" stroke-opacity="0.35" stroke-width="1"/>
@@ -154,7 +161,7 @@ const CONFIG = {
     spacingW: 26, height: 44,
     baseTilt: 9,          // kendi ekseninde içe eğim ("/  \")
     maxLookTilt: 16,      // bakışa bağlı ek ortak tilt (maks.)
-    nearScale: 0.055,     // yakın göz büyümesi (%5.5) / uzak göz küçülmesi
+    nearScale: 0.12,      // yakın göz büyümesi (%12) / uzak göz küçülmesi
     margin: 27,           // KESİN KURAL: göz yarı yüksekliği (22) + 5px güvenlik payı
     syncDelay: 0.05,      // sağ göz kırpmanın gecikmesi (doğal hissi)
     shadowOpacity: 0.26
@@ -576,11 +583,39 @@ function endPress(e, withReaction) {
   if (kucukKopru) kucukKopru.birakildi();
   if (withReaction && !dragging && (performance.now() - pressT) < CONFIG.press.maxDuration * 1000) {
     doClickReaction(e.clientX, e.clientY);
-    if (kucukKopru) kucukKopru.tiklandi();
+    if (kucukKopru) {
+      kucukKopru.tiklandi();
+      // hangi göze tıklandı? (sol / sag / '' = gövde) - Python tarafı buna göre sohbet açar
+      if (typeof kucukKopru.gozTiklandi === 'function') kucukKopru.gozTiklandi(whichEye(e.clientX, e.clientY));
+    }
   }
   dragging = false;
 }
 svg.addEventListener('pointerup', function (e) { endPress(e, true); });
+
+/* Göz isabet alanı: gözler 100px'lik pencerede çok küçük, kutuyu 9px şişirip en yakın göze say. */
+function whichEye(x, y) {
+  let best = '', bestD = 1e9;
+  [['sol', 'capL'], ['sag', 'capR']].forEach(function (p) {
+    const el = document.getElementById(p[1]);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const dx = Math.abs(x - (r.left + r.width / 2)) / (r.width / 2 + 9);
+    const dy = Math.abs(y - (r.top + r.height / 2)) / (r.height / 2 + 9);
+    const d = Math.max(dx, dy);
+    if (d <= 1 && d < bestD) { bestD = d; best = p[0]; }
+  });
+  return best;
+}
+
+/* Tıklamadan fare tekerleği: Python'a ham kaydırma miktarını (1 çentik ~ 100) yolla. */
+window.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  let d = e.deltaY;
+  if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 100;
+  if (kucukKopru && typeof kucukKopru.tekerlek === 'function') kucukKopru.tekerlek(d);
+}, { passive: false });
 svg.addEventListener('pointercancel', function (e) { endPress(e, false); });
 svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
@@ -600,6 +635,8 @@ window.Bubble = {
   },
   releaseToMouse: function () { manualMode = false; },  // fare takibine dön
   setTalking: function (on) { talking = !!on; },
+  setMusic: function (on) { mu.on = !!on; },
+  beat: function (s) { if (mu.cool > 0) { mu.cool--; return; } mu.v += 9 * Math.min(1, Math.max(0.3, +s || 0.7)); mu.side = -mu.side; mu.cool = 1 + Math.floor(Math.random() * 3); },
   setStudying: function (on) { studying = !!on; if (!studying) { hand.active = false; hand.phase = 'idle'; } },
   isTalking: function () { return talking; },
   setColor: function (c) { applyColor(c); },
@@ -625,6 +662,8 @@ window.bubble = {
   releaseLook: window.Bubble.releaseToMouse,
   setTalking: window.Bubble.setTalking,
   setStudying: window.Bubble.setStudying,
+  setMusic: window.Bubble.setMusic,
+  beat: window.Bubble.beat,
   setColor: window.Bubble.setColor,
   pause: window.Bubble.pause,
   resume: window.Bubble.resume,
@@ -661,7 +700,21 @@ function setStop(el, c, f) {
   el.setAttribute('stop-color',
     'rgb(' + Math.min(255, Math.round(c[0] * f)) + ',' + Math.min(255, Math.round(c[1] * f)) + ',' + Math.min(255, Math.round(c[2] * f)) + ')');
 }
+/* ===== MÜZİK MODU: kulaklık + vuruşa tepki (Python setMusic/beat çağırır) ===== */
+const mu = { on: false, k: 0, p: 0, v: 0, side: 1, t: 0, cool: 0, last: performance.now() };
+const phG = $('phG');
 function render() {
+  const nowM = performance.now();
+  let mdt = (nowM - mu.last) / 1000; mu.last = nowM; if (mdt > 0.1) mdt = 0.1; if (!(mdt > 0)) mdt = 0;
+  mu.k += ((mu.on ? 1 : 0) - mu.k) * Math.min(1, mdt * 6);
+  mu.v += (-70 * mu.p - 9 * mu.v) * mdt; mu.p += mu.v * mdt;
+  mu.t += mdt;
+  const mk = mu.k, me = Math.max(-0.3, Math.min(1.2, mu.p));
+  const bY = mk * (-me * 7 + Math.sin(mu.t * TAU * 0.9) * 1.6 + Math.sin(mu.t * TAU * 0.37) * 1.2);
+  const bR = mk * (mu.side * me * 3.5 + Math.sin(mu.t * TAU * 0.45) * 2.2);
+  const bSX = 1 - mk * me * 0.02, bSY = 1 + mk * me * 0.035;
+  phG.setAttribute('opacity', mk.toFixed(3));
+  phG.setAttribute('transform', 'translate(0 ' + ((1 - mk) * -18).toFixed(2) + ')');
   const br = Math.sin(breath.phase);
   const bs = 1 + breath.amp * br;
 
@@ -673,8 +726,8 @@ function render() {
     swayX = Math.sin(gt * CONFIG.giggle.freq) * CONFIG.giggle.swayX * env;
     swayRot = Math.sin(gt * CONFIG.giggle.freq - 0.7) * CONFIG.giggle.swayRot * env;
   }
-  fx.setAttribute('transform', 'translate(' + (bodyS.x + swayX).toFixed(2) + ' ' + bodyS.y.toFixed(2) + ') rotate(' + (rotS.x + swayRot).toFixed(2) + ')');
-  squashG.setAttribute('transform', 'scale(' + (sqX.x * bs).toFixed(4) + ' ' + (sqY.x * bs).toFixed(4) + ')');
+  fx.setAttribute('transform', 'translate(' + (bodyS.x + swayX).toFixed(2) + ' ' + (bodyS.y + bY).toFixed(2) + ') rotate(' + (rotS.x + swayRot + bR).toFixed(2) + ')');
+  squashG.setAttribute('transform', 'scale(' + (sqX.x * bs * bSX).toFixed(4) + ' ' + (sqY.x * bs * bSY).toFixed(4) + ')');
   eyeGroupEl.setAttribute('transform', 'translate(0 ' + (br * 1.3).toFixed(2) + ')'); // gözlerin ortak mikro kayması
 
   // zemin gölgesi
@@ -714,7 +767,7 @@ function render() {
     E.g.setAttribute('transform', 'translate(' + px.toFixed(2) + ' ' + py.toFixed(2) + ')');
     E.g.setAttribute('opacity', vis.toFixed(3));
 
-    const near = 1 + s * tLook * CONFIG.eye.nearScale;                 // yakın/uzak perspektif
+    const near = 1 - s * tLook * CONFIG.eye.nearScale;                 // yakın/uzak perspektif
     const tilt = -s * CONFIG.eye.baseTilt + tLook * CONFIG.eye.maxLookTilt; // içe eğim + ortak bakış tilt'i
     let bv = 1;
     if (blink.active) {

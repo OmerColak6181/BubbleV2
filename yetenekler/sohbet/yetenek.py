@@ -12,9 +12,8 @@ kendi cevabını UYDURMAZ. Asıl konuşma cevabı HER ZAMAN burada üretilir.
 
 SAĞLAYICI ÖNCELİĞİ:
   1. NVIDIA NIM (build.nvidia.com) - NVIDIA_API_KEY doluysa önce bu
-     denenir. Önce birincil model (google/gemma-3n-e4b-it) denenir,
-     o başarısız olursa aynı NVIDIA anahtarıyla ikincil model
-     (meta/llama-3.3-70b-instruct, eski varsayılan) denenir.
+     denenir. _NVIDIA_MODEL_ZINCIRI (ya da .env'deki NVIDIA_MODEL, virgülle
+     ayrılmış liste) sırayla denenir; kalkan (404/410) model atlanır.
   2. OpenRouter (AI_API_*) - NVIDIA'nın iki denemesi de başarısız/
      tanımsızsa buraya düşülür. AI_MODEL virgülle ayrılmış bir
      öncelik listesi olabilir (OpenRouter'ın resmi "models" fallback
@@ -60,8 +59,13 @@ _GECMIS_MAKS_KARAKTER = 2500
 _BILGI_MAKS = 1200          # hafızadan gelen bağlam bloğu üst sınırı
 
 _NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-_NVIDIA_VARSAYILAN_MODEL = "google/diffusiongemma-26b-a4b-it"
-_NVIDIA_YEDEK_MODEL = "meta/llama-3.3-70b-instruct"
+# Sırayla denenir; .env'de NVIDIA_MODEL=model1,model2 yazılırsa bu liste yerine o kullanılır.
+# NVIDIA modelleri aniden kalkabiliyor (410/404): bir model başarısız olursa sıradaki denenir.
+# Listede görünmek çalışmak demek değil; 15.11.2026'da curl ile 200 dönenler:
+_NVIDIA_MODEL_ZINCIRI = [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+]
 
 # openrouter.ai/api/v1/models üzerinden 23.08.2026'da doğrulanmış ücretsiz
 # modeller - zamanla değişebilir, .env'deki AI_MODEL bunu her zaman override eder.
@@ -160,34 +164,37 @@ class SohbetYetenegi(TemelYetenek):
                 gecmis = []
         mesajlar = [{"role": "system", "content": sistem_prompt}] + _gecmisi_duzenle(
             gecmis + [{"role": "user", "content": kullanici_mesaji}])
+        return self._saglayicilara_sor(mesajlar, _MAKS_TOKEN)
 
+    def serbest_cevap(self, sistem: str, mesaj: str, maks_token: int = 1500):
+        """Hafızasız, personasız tek seferlik çağrı (örn. müzik önerisi JSON'u): verilen
+        sistem mesajıyla NVIDIA -> OpenRouter zincirini dener. Cevap metni ya da None döner."""
+        if not HAS_REQUESTS:
+            return None
+        mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": mesaj}]
+        return self._saglayicilara_sor(mesajlar, maks_token, nvidia_zaman_asimi=45)
+
+    def _saglayicilara_sor(self, mesajlar: list, maks_token: int, nvidia_zaman_asimi: int = 10):
         nvidia_key = os.environ.get("NVIDIA_API_KEY", "").strip()
         if nvidia_key:
-            birincil_model = os.environ.get("NVIDIA_MODEL", "").strip() or _NVIDIA_VARSAYILAN_MODEL
+            ham_nvidia = os.environ.get("NVIDIA_MODEL", "").strip()
+            nvidia_modeller = [m.strip() for m in ham_nvidia.split(",") if m.strip()] or list(_NVIDIA_MODEL_ZINCIRI)
             # kısa zaman aşımı (10sn) - NVIDIA başarısız/yanıtsızsa hızlı
             # vazgeçip bir sonraki modele/OpenRouter'a düşsün
-            cevap = self._istek_at(
-                _NVIDIA_URL, nvidia_key,
-                {"model": birincil_model,
-                 "messages": mesajlar, "max_tokens": _MAKS_TOKEN, "temperature": 0.8},
-                kaynak=f"NVIDIA ({birincil_model})", zaman_asimi=10,
-            )
-            if cevap:
-                return cevap
-            if self._son_durum == 429:
-                # aynı anahtarın kotası dolu; ikinci NVIDIA modeli de aynı limite takılır
-                print("[sohbet] NVIDIA 429 (limit), yedek NVIDIA modeli atlanıyor.", file=sys.stderr)
-            else:
-                print(f"[sohbet] NVIDIA ({birincil_model}) başarısız, {_NVIDIA_YEDEK_MODEL} deneniyor...", file=sys.stderr)
+            for model in nvidia_modeller:
                 cevap = self._istek_at(
                     _NVIDIA_URL, nvidia_key,
-                    {"model": _NVIDIA_YEDEK_MODEL,
-                     "messages": mesajlar, "max_tokens": _MAKS_TOKEN, "temperature": 0.8},
-                    kaynak=f"NVIDIA ({_NVIDIA_YEDEK_MODEL})", zaman_asimi=10,
+                    {"model": model, "messages": mesajlar, "max_tokens": maks_token, "temperature": 0.8},
+                    kaynak=f"NVIDIA ({model})", zaman_asimi=nvidia_zaman_asimi,
                 )
                 if cevap:
                     return cevap
-            print("[sohbet] NVIDIA'nın iki modeli de başarısız oldu, OpenRouter'a düşülüyor...", file=sys.stderr)
+                if self._son_durum == 429:
+                    # aynı anahtarın kotası dolu; diğer NVIDIA modelleri de aynı limite takılır
+                    print("[sohbet] NVIDIA 429 (limit), diğer NVIDIA modelleri atlanıyor.", file=sys.stderr)
+                    break
+                print(f"[sohbet] NVIDIA ({model}) başarısız, sıradaki deneniyor...", file=sys.stderr)
+            print("[sohbet] NVIDIA modelleri başarısız oldu, OpenRouter'a düşülüyor...", file=sys.stderr)
 
         api_url = os.environ.get("AI_API_URL", "https://openrouter.ai/api/v1/chat/completions").strip()
         api_key = (os.environ.get("AI_API_KEY", "").strip()
@@ -199,7 +206,7 @@ class SohbetYetenegi(TemelYetenek):
             return None
         return self._istek_at(
             api_url, api_key,
-            {"models": model_zinciri, "messages": mesajlar, "max_tokens": _MAKS_TOKEN, "temperature": 0.8},
+            {"models": model_zinciri, "messages": mesajlar, "max_tokens": maks_token, "temperature": 0.8},
             kaynak="OpenRouter",
         )
 

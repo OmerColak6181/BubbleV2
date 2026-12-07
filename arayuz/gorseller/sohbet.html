@@ -219,9 +219,6 @@
     .assistant-ident { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 700; }
     .assistant-ident .model-note { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 1px; }
     .message-content { padding-left: 1px; overflow-wrap: anywhere; }
-.message-content.collapsed { max-height: 330px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
-.more-btn { display: inline-flex; margin-top: 8px; padding: 2px 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
-.more-btn:hover { text-decoration: underline; }
     .message-content p { margin: 0 0 13px; }
     .message-content p:last-child { margin-bottom: 0; }
     .message-content h3 { font-size: 16px; margin: 18px 0 8px; }
@@ -573,6 +570,14 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
     }
+
+    /* ===== Mini sohbet (küçük Bubble'ın sol gözü): sohbet.html#mini ===== */
+    html.mini, html.mini body { background: transparent; }
+    body.mini .app { border-radius: 14px; clip-path: inset(0 round 14px); background: var(--bg); }
+    body.mini::after { content: ""; position: fixed; inset: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px #ffffff1f; pointer-events: none; z-index: 9999; }
+    body.mini .composer { border-color: var(--accent); }
+    body.mini .composer-footnote { display: none; }
+    body.mini .workspace-topbar { -webkit-app-region: no-drag; }
   </style>
 </head>
 <body>
@@ -703,8 +708,8 @@
       const uid = prefix => prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
       const mark = (small = false) => `<svg class="bubble-mark${small ? " small" : ""}" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="m20 3 1 11m9-8-6 10m12-3-11 5m13 5-12-2m7 12-9-9m0 14-3-12m-7 10 4-11m-13 5 10-8M3 20l12-1M6 10l10 6m-2-13 4 11"/></g></svg>`;
       const STORAGE = "bubble-workspace-v1";
-      const expandedMsgs = new Set();                    // "Devamını oku" ile açılmış uzun cevaplar
-      const isLongMessage = (t) => t.length > 1200 || (t.match(/\n/g) || []).length > 14;
+      const MINI = location.hash === "#mini";            // küçük Bubble'ın sol gözünden açılan mini pencere
+      if (MINI) { document.documentElement.classList.add("mini"); document.body.classList.add("mini"); }
       let host = null, hostDisaridan = false;            // BUBBLE-HOST: Qt köprüsü (yoksa sayfa eskisi gibi çalışır)
       const hostBekleyen = new Map(), hostSesliSira = [];
       const DEFAULT_PROFILE = { name: "Ümeyir", occupation: "", instructions: "", style: "balanced", theme: "dark", accent: "coral", compact: true, autoRead: false };
@@ -878,6 +883,7 @@ button:hover{transform:translateY(-8px)}
 
       let state;
       try { state = normalizeState(JSON.parse(localStorage.getItem(STORAGE))); } catch { state = initialState(); }
+      let syncIds = new Set(state.chats.map(c => c.id));   // en son depolamada bilinen sohbetler (silinenleri ayırt etmek için)
       let apiKey = "";
       try { apiKey = sessionStorage.getItem("bubble-api-key") || ""; } catch {}
       let route = { view: "home", projectId: null };
@@ -900,7 +906,7 @@ button:hover{transform:translateY(-8px)}
       const colorMedia = matchMedia("(prefers-color-scheme: dark)");
 
       function persist() {
-        try { localStorage.setItem(STORAGE, JSON.stringify(state)); }
+        try { localStorage.setItem(STORAGE, JSON.stringify(state)); syncIds = new Set(state.chats.map(c => c.id)); }
         catch {
           if (!storageWarningShown) {
             storageWarningShown = true;
@@ -1202,8 +1208,7 @@ button:hover{transform:translateY(-8px)}
         const lastAssistant = [...chat.messages].reverse().find(x => x.role === "assistant");
         return `<article class="message assistant" data-message-id="${esc(m.id)}">
           <div class="assistant-ident">${mark(true)}<span>Bubble</span><span class="model-note">${esc(m.model || MODELS[state.model].name)}</span></div>
-          <div class="message-content${!m.pending && m.content && isLongMessage(m.content) && !expandedMsgs.has(m.id) ? " collapsed" : ""}">${m.content ? markdown(m.content) : `<div class="typing" aria-label="Bubble yanıt hazırlıyor"><span></span><span></span><span></span></div>`}</div>
-${!m.pending && m.content && isLongMessage(m.content) ? `<button class="more-btn" data-action="toggle-more" data-id="${esc(m.id)}">${expandedMsgs.has(m.id) ? "Daha az göster" : "Devamını oku"}</button>` : ""}
+          <div class="message-content">${m.content ? markdown(m.content) : `<div class="typing" aria-label="Bubble yanıt hazırlıyor"><span></span><span></span><span></span></div>`}</div>
           ${artifact && !m.pending ? `<button class="inline-artifact" data-action="open-artifact" data-id="${esc(artifact.id)}">${icon("code")}<span><strong>${esc(artifact.name)}</strong><small>HTML uygulaması · Aç ve düzenle</small></span>${icon("right", "arrow")}</button>` : ""}
           ${!m.pending ? `<div class="message-tools">
             ${ib("copy", "copy-message", "Yanıtı kopyala", `data-id="${esc(m.id)}"`)}
@@ -1667,13 +1672,48 @@ ${!m.pending && m.content && isLongMessage(m.content) ? `<button class="more-btn
         toast("Çalışman Artifacts'e kaydedildi.");
       }
 
+      function renderMaskotTab() {
+        const box = $("#settingsContent");
+        if (!host || typeof host.maskotAyarGetir !== "function") {
+          box.innerHTML = `<div class="notice">${icon("info")}<span>Maskot ayarları yalnızca Bubble uygulamasının içinde çalışır.</span></div>`;
+          return;
+        }
+        host.maskotAyarGetir(raw => {
+          let a = {}; try { a = JSON.parse(raw) || {}; } catch {}
+          if (customTab !== "maskot") return;
+          const opt = (v, ad) => `<option value="${v}" ${a.tekerlek === v ? "selected" : ""}>${ad}</option>`;
+          const alan = "background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px";
+          box.innerHTML = `<div class="notice">${icon("info")}<span>Sol göze tek tık: mini sohbet. Sol göze çift tık: büyük sohbet. Küçük Bubble'ın üstünde tekerlek ve sağ göz aşağıdan ayarlanır.</span></div>
+            <div class="form-card"><h2>Tekerlek</h2><p>İmleci Bubble'ın üstünde tutup tıklamadan tekerleği çevirince olacak şey. Yukarı çevirince artar, aşağı çevirince azalır.</p>
+              <div class="setting-row"><div><strong>Tekerlek ne yapsın?</strong><small>Seçime göre ses veya ekran parlaklığı değişir.</small></div>
+                <select id="mkTekerlek" style="${alan}">${opt("ses", "Ses seviyesi")}${opt("parlaklik", "Parlaklık")}${opt("kapali", "Hiçbir şey")}</select></div>
+              <div class="setting-row"><div><strong>Adım (%)</strong><small>Tekerleğin her çentiğinde değişecek miktar.</small></div>
+                <input id="mkAdim" type="number" min="1" max="25" value="${Number(a.adim) || 5}" style="${alan};width:72px"></div></div>
+            <div class="form-card"><h2>Sağ göz</h2><p>Sağ göze tıklayınca çalışacak komut. Boş bırakırsan hiçbir şey olmaz.</p>
+              <div class="field"><label for="mkKomut">Komut</label><input id="mkKomut" value="${esc(a.sag_goz_komut || "")}" maxlength="500" placeholder="Örneğin: xdg-open ~/Belgeler" autocomplete="off" spellcheck="false"></div>
+              <label class="setting-row"><span><strong>Çalıştırmadan önce sor</strong><small>Riskli bir komutsa işaretle; her tıkta onay penceresi çıkar.</small></span><input class="switch" id="mkOnay" type="checkbox" ${a.sag_goz_onay ? "checked" : ""}></label></div>`;
+        });
+      }
+      function maskotKaydet() {
+        if (!host || typeof host.maskotAyarKaydet !== "function") return;
+        const adim = Math.max(1, Math.min(25, parseInt($("#mkAdim")?.value, 10) || 5));
+        host.maskotAyarKaydet(JSON.stringify({
+          tekerlek: $("#mkTekerlek")?.value || "ses", adim,
+          sag_goz_komut: ($("#mkKomut")?.value || "").trim().slice(0, 500),
+          sag_goz_onay: !!$("#mkOnay")?.checked
+        }));
+        toast("Maskot ayarı kaydedildi.");
+      }
+      document.addEventListener("change", event => { if (event.target.id && event.target.id.startsWith("mk")) maskotKaydet(); });
+
       function renderCustomize() {
         $("#workspace").innerHTML = `<div class="page-scroll"><div class="page-shell settings-shell"><div class="page-heading"><h1>Customize Bubble</h1></div><p class="page-description">Sana daha çok benzeyen bir çalışma alanı.</p>
-          <div class="tabs settings-tabs" role="tablist">${[["profile", "Kişiselleştirme"], ["appearance", "Görünüm"], ["connections", "Bağlantılar"], ["data", "Veriler"]].map(([k, v]) => `<button role="tab" aria-selected="${customTab === k}" class="tab ${customTab === k ? "active" : ""}" data-action="custom-tab" data-tab="${k}">${v}</button>`).join("")}</div><div id="settingsContent"></div>
+          <div class="tabs settings-tabs" role="tablist">${[["profile", "Kişiselleştirme"], ["appearance", "Görünüm"], ["maskot", "Maskot"], ["connections", "Bağlantılar"], ["data", "Veriler"]].map(([k, v]) => `<button role="tab" aria-selected="${customTab === k}" class="tab ${customTab === k ? "active" : ""}" data-action="custom-tab" data-tab="${k}">${v}</button>`).join("")}</div><div id="settingsContent"></div>
         </div></div>`;
         const p = state.profile;
         if (customTab === "profile") $("#settingsContent").innerHTML = `<form id="profileForm"><div class="form-card"><h2>Seni biraz tanıyalım</h2><p>Bu bilgiler yanıt tercihlerin ve kişisel çalışma alanın için kullanılır.</p><div class="form-row"><div class="field"><label for="profileName">Bubble sana nasıl hitap etsin?</label><input id="profileName" name="name" value="${esc(p.name)}" required maxlength="50" placeholder="Adın"></div><div class="field"><label for="occupation">Ne üzerine çalışıyorsun?</label><input id="occupation" name="occupation" value="${esc(p.occupation)}" maxlength="100" placeholder="Örneğin, yazılım geliştirici"></div></div><div class="field"><label for="profileInstructions">Bubble'ın bilmesini istediğin başka bir şey var mı?</label><textarea id="profileInstructions" name="instructions" maxlength="6000" placeholder="Hedeflerin, ilgi alanların ve çalışma tercihlerin…">${esc(p.instructions)}</textarea><small>Bu talimatlar, bağladığın modele sohbet bağlamı olarak iletilir.</small></div></div><div class="form-card"><h2>Yanıt stili</h2><p>Yanıtların uzunluğunu kendi çalışma biçimine göre ayarla.</p><div class="field"><label class="sr-only" for="responseStyle">Yanıt stili</label><select id="responseStyle" name="style"><option value="balanced" ${p.style === "balanced" ? "selected" : ""}>Dengeli — gerektiği kadar açıklama</option><option value="concise" ${p.style === "concise" ? "selected" : ""}>Kısa — doğrudan sonuca</option><option value="detailed" ${p.style === "detailed" ? "selected" : ""}>Ayrıntılı — adım adım açıklama</option></select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Tercihleri kaydet</button></div></form>`;
         else if (customTab === "appearance") $("#settingsContent").innerHTML = `<div class="form-card"><h2>Biraz ışık, biraz karanlık</h2><p>Çalışırken sana en iyi hissettiren görünümü seç.</p><div class="theme-grid">${[["dark", "Koyu"], ["light", "Açık"], ["system", "Sistem"]].map(([k, v]) => `<button class="theme-option ${p.theme === k ? "active" : ""}" data-action="theme" data-theme="${k}" aria-pressed="${p.theme === k}"><span class="theme-thumbnail ${k}"><i></i><i></i></span>${v}</button>`).join("")}</div></div><div class="form-card"><div class="setting-row"><div><strong>Vurgu rengi</strong><small>Bubble'ın küçük renk dokunuşları.</small></div><div class="accent-options">${Object.entries(ACCENTS).map(([key, color]) => `<button class="accent-choice ${p.accent === key ? "active" : ""}" data-action="accent" data-accent="${key}" style="background-color:${color}" aria-label="${{ coral: "Terracotta", blue: "Mavi", sage: "Adaçayı" }[key]}" aria-pressed="${p.accent === key}"></button>`).join("")}</div></div><label class="setting-row"><span><strong>Kompakt menü</strong><small>Kenar çubuğunda daha fazla sohbet göster.</small></span><input class="switch" id="compactSetting" type="checkbox" ${p.compact ? "checked" : ""} aria-label="Kompakt menü"></label><label class="setting-row"><span><strong>Yanıtları sesli oku</strong><small>Yeni yanıtlar, tarayıcının ses motoruyla okunur.</small></span><input class="switch" id="autoReadSetting" type="checkbox" ${p.autoRead ? "checked" : ""} aria-label="Yanıtları sesli oku"></label></div>`;
+        else if (customTab === "maskot") renderMaskotTab();
         else if (customTab === "connections") $("#settingsContent").innerHTML = `<div class="notice">${icon("info")}<span>Varsayılan olarak Bubble yerel önizleme modunda çalışır. Serbest biçimli yapay zekâ yanıtları için OpenAI uyumlu bir API bağlayabilirsin. Model sağlayıcının kullanım ücretleri geçerli olabilir.</span></div><form id="connectionForm"><div class="form-card"><h2>Kendi modelini bağla</h2><p>İstekler doğrudan aşağıdaki adrese gönderilir. Sağlayıcının tarayıcı erişimine (CORS) izin vermesi gerekir.</p><div class="field"><label for="apiBase">API taban adresi</label><input type="url" id="apiBase" name="base" value="${esc(state.settings.apiBase)}" placeholder="https://api.openai.com/v1" required></div><div class="field"><label for="apiKey">API anahtarı</label><input type="password" id="apiKey" name="key" value="${esc(apiKey)}" placeholder="API anahtarını yapıştır" required autocomplete="off" spellcheck="false"><small>Anahtarın yalnızca bu sekmenin oturumunda saklanır. Yedeklere eklenmez ve sadece belirttiğin API adresine gönderilir.</small></div><div class="field"><label for="apiModel">Model adı</label><input id="apiModel" name="model" value="${esc(state.settings.apiModel)}" placeholder="gpt-4o-mini" required maxlength="120"></div><div class="connection-status" id="connectionStatus">${isConnected() ? "● Kendi model bağlantın etkin." : "○ Yerel önizleme etkin."}</div><div class="form-actions">${isConnected() ? `<button class="btn" type="button" data-action="disconnect">Bağlantıyı kaldır</button>` : ""}<button class="btn" type="button" data-action="test-connection">Bağlantıyı test et</button><button class="btn btn-primary" type="submit">Kaydet ve bağlan</button></div></div></form>`;
         else $("#settingsContent").innerHTML = `<div class="form-card"><h2>Verilerin seninle kalsın</h2><p>Sohbetler, projeler, dosyalar ve tercihler bu tarayıcının yerel depolamasında saklanır. Farklı bir cihazda kullanmak için bir yedek indir.</p><div class="setting-row"><div><strong>Çalışma alanı yedeği</strong><small>${state.chats.length} sohbet · ${state.projects.length} proje · ${state.artifacts.length} çalışma</small></div><button class="btn" data-action="export-data">${icon("download")} Dışa aktar</button></div><div class="setting-row"><div><strong>Yedekten geri yükle</strong><small>Bir Bubble JSON yedeğini içe aktar.</small></div><button class="btn" data-action="import-data">${icon("upload")} İçe aktar</button></div></div><div class="form-card"><h2>Yeni bir başlangıç</h2><p>Çalışma alanını sıfırlamak tüm yerel kayıtları örnek başlangıç verileriyle değiştirir. Önce yedek almanı öneririz.</p><button class="btn btn-danger" data-action="clear-data">${icon("trash")} Çalışma alanını sıfırla</button></div>`;
       }
@@ -1943,16 +1983,7 @@ ${!m.pending && m.content && isLongMessage(m.content) ? `<button class="more-btn
           case "send": sendMessage(); break;
           case "stop": stopGeneration(); break;
           case "copy-code": copyText(button.closest(".code-block").querySelector("code").textContent, "Kod kopyalandı."); break;
-          case "toggle-more": {
-          const kutu = button.closest(".message")?.querySelector(".message-content");
-          if (!kutu) break;
-          const acik = !expandedMsgs.has(id);
-          if (acik) expandedMsgs.add(id); else expandedMsgs.delete(id);
-          kutu.classList.toggle("collapsed", !acik);
-          button.textContent = acik ? "Daha az göster" : "Devamını oku";
-          break;
-        }
-        case "copy-message": {
+          case "copy-message": {
             const m = getChat(route.chatId)?.messages.find(m => m.id === id); if (m) copyText(m.content); break;
           }
           case "retry-message": retryMessage(id); break;
@@ -2242,22 +2273,62 @@ ${!m.pending && m.content && isLongMessage(m.content) ? `<button class="more-btn
         try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch {}
       });
 
+      /* ===== Mini/büyük pencere eşitlemesi: iki sayfa aynı yerel depolamayı paylaşır. Diğer sayfa yazınca
+         "storage" olayı gelir; sohbetleri birleştiririz (yanıt beklenen sohbete ve bekleyen mesajlara dokunmadan). ===== */
+      function syncFromStorage() {
+        let raw;
+        try { raw = JSON.parse(localStorage.getItem(STORAGE)); } catch { return; }
+        if (!raw || !Array.isArray(raw.chats)) return;
+        raw.chats.forEach(c => { if (c && Array.isArray(c.messages)) c.messages = c.messages.filter(m => m && !m.pending); });
+        const inc = normalizeState(raw);
+        const busyId = generation ? generation.chatId : null;
+        const sig = c => c ? c.messages.length + ":" + (c.messages[c.messages.length - 1]?.content || "").length + ":" + c.title : "";
+        const before = sig(getChat(route.chatId));
+        const incIds = new Set(inc.chats.map(c => c.id));
+        state.chats = state.chats.filter(c => c.id === busyId || incIds.has(c.id) || !syncIds.has(c.id));
+        inc.chats.forEach(ic => {
+          if (ic.id === busyId) return;
+          const lc = state.chats.find(c => c.id === ic.id);
+          if (lc) Object.assign(lc, ic); else state.chats.push(ic);
+        });
+        const order = new Map(inc.chats.map((c, i) => [c.id, i]));
+        state.chats.sort((a, b) => (order.has(a.id) ? order.get(a.id) : -1) - (order.has(b.id) ? order.get(b.id) : -1));
+        state.projects = inc.projects; state.artifacts = inc.artifacts;
+        state.plan = inc.plan; state.model = inc.model; state.effort = inc.effort; state.settings = inc.settings;
+        const profilDegisti = JSON.stringify(state.profile) !== JSON.stringify(inc.profile);
+        state.profile = inc.profile;
+        syncIds = new Set(state.chats.map(c => c.id));
+        if (profilDegisti) applySettings();
+        renderSidebar();
+        if (route.view === "chat") {
+          const cur = getChat(route.chatId);
+          if (!cur) navigate("home");
+          else if (sig(cur) !== before) renderMessages();
+        }
+      }
+      window.addEventListener("storage", event => { if (event.key === STORAGE) { try { syncFromStorage(); } catch (e) { console.warn("eşitleme", e); } } });
+      window.bubbleMiniGoster = () => {            // Python, mini pencereyi her açtığında çağırır
+        try { syncFromStorage(); } catch {}
+        if (mobileOpen) { mobileOpen = false; syncSidebar(); }
+        $("#composerInput")?.focus();
+      };
+      if (MINI) {                                  // Esc: açık menü/pencere yoksa mini sohbeti kapat
+        window.addEventListener("keydown", event => {
+          if (event.key === "Escape" && popover.hidden && !modal.open && !mobileOpen && !generation && host && host.miniKapat) host.miniKapat();
+        }, true);
+      }
+
       /* ===== BUBBLE-HOST: PyQt6 QWebChannel köprüsü. Tarayıcıda açılırsa hiçbir şey yapmaz. ===== */
       function hostMetin(user) {
         let t = String(user.content || "");
         (user.attachments || []).filter(f => f.text).forEach(f => { t += `\n\nDosya: ${f.name}\n${String(f.text).slice(0, 30000)}`; });
         return t.slice(0, 60000);
       }
-      // Metin dosyaları mesajın içine gömülür (hostMetin); görsel/PDF gibi ikili dosyalar ayrıca gönderilir
-      function hostEkler(user) {
-        return (user.attachments || []).filter(f => !f.text && f.data).slice(0, 8)
-          .map(f => ({ ad: String(f.name || "dosya"), tur: String(f.type || ""), data: String(f.data) }));
-      }
       function hostReply(id, user, disaridan) {
         return new Promise(resolve => {
           hostBekleyen.set(id, resolve);
           if (disaridan) hostSesliSira.push(id);        // mesaj sesle geldi, Python zaten işliyor
-          else host.gonder(id, hostMetin(user), JSON.stringify(hostEkler(user)));
+          else host.gonder(id, hostMetin(user), "[]");
         });
       }
       function hostCevapIsle(id, metin, rol) {
@@ -2278,7 +2349,10 @@ ${!m.pending && m.content && isLongMessage(m.content) ? `<button class="more-btn
           k.cevap.connect(hostCevapIsle);
           k.sesliMetin.connect(metin => { hostDisaridan = true; sendMessage(String(metin)); });
           k.sesliCevap.connect((metin, rol) => { const id = hostSesliSira.shift(); if (id) hostCevapIsle(id, metin, rol); });
-          k.ac.connect(sayfa => { if (sayfa === "customize") { customTab = "appearance"; navigate("customize"); } });
+          k.ac.connect(sayfa => {
+            if (sayfa === "customize") { customTab = "appearance"; navigate("customize"); }
+            else if (sayfa === "maskot") { customTab = "maskot"; navigate("customize"); }
+          });
           host = k;
           k.hazir();
         });

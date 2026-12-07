@@ -14,14 +14,18 @@ Bubble çekirdeğine bağlar:
 Sohbetler/projeler/ayarlar sayfanın yerel depolamasında (~/.cache/masaustu-pet/sohbet_web/)
 saklanır, buluta gitmez.
 
+MİNİ SOHBET (MiniSohbet): küçük Bubble'ın sol gözüne tıklayınca açılan, aynı sayfanın
+(sohbet.html#mini) küçük hali. Aynı profili (aynı yerel depolamayı) paylaşır, iki pencere
+arasında sohbetler sayfadaki "storage" olayıyla eşitlenir. Başka yere tıklanınca kapanır.
+
 GÜVENLİK
   - Sayfa yalnızca yerel dosyadan yüklenir; başka adrese gezinme ve açılır pencere engellenir.
   - Sayfadaki CSP ağ bağlantısını kapatır (yalnızca Google Fonts yazı tipi CSS'i hariç):
     sayfadaki "model bağlantısı" formu (harici API'ye anahtar gönderen kısım) çalışmaz,
     sohbet verisi sayfadan dışarı çıkamaz.
   - Mikrofon/kamera vb. tüm site izinleri reddedilir (ses Python tarafında yerel Whisper ile).
-  - Köprüye sayfadan yalnızca 4 işlev açık (gonder, mikrofon, tema, hazir); tüm girdiler
-    tür/uzunluk denetiminden geçer.
+  - Köprüye sayfadan yalnızca şu işlevler açık: gonder, mikrofon, tema, hazir, miniKapat,
+    maskotAyarGetir, maskotAyarKaydet; tüm girdiler tür/uzunluk denetiminden geçer.
 """
 
 import base64
@@ -31,7 +35,7 @@ import re
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, Qt, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QColor
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
@@ -39,6 +43,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QFileDialog, QVBoxLayout, QWidget
 from PyQt6 import sip
 
+from arayuz import maskot_etkilesim as maskot
 from arayuz import tema as tm
 
 logger = logging.getLogger("sohbet_penceresi")
@@ -51,6 +56,7 @@ MAKS_MESAJ = 60000
 EK_YOLU = tm.AYAR_YOLU.parent / "ekler"      # sohbete eklenen görsel/dosyalar buraya kaydedilir
 MAKS_EK = 8
 MAKS_EK_BAYT = 3 * 1024 * 1024
+MINI_BOYUT = (420, 540)
 
 
 class _GuvenliSayfa(QWebEnginePage):
@@ -109,35 +115,70 @@ class _Kopru(QObject):
     def hazir(self) -> None:
         self._pencere._sayfa_hazir()
 
+    @pyqtSlot()
+    def miniKapat(self) -> None:
+        kapat = getattr(self._pencere, "mini_kapat", None)
+        if kapat is not None:
+            kapat()
+
+    @pyqtSlot(result=str)
+    def maskotAyarGetir(self) -> str:
+        return json.dumps(maskot.ayarlari_oku(), ensure_ascii=False)
+
+    @pyqtSlot(str)
+    def maskotAyarKaydet(self, ayar_json: str) -> None:
+        if len(ayar_json or "") > 4000:
+            return
+        try:
+            ham = json.loads(ayar_json)
+        except ValueError:
+            return
+        maskot.ayarlari_yaz(ham)
+
 
 class SohbetPenceresi(QWidget):
     tema_degisti = pyqtSignal()
 
-    def __init__(self, paylasimli_yurutucu, yazi_ses=None):
+    def __init__(self, paylasimli_yurutucu, yazi_ses=None, *, mini: bool = False, profil=None):
         super().__init__()
         self._paylasimli = paylasimli_yurutucu
         self._yazi_ses = yazi_ses
         self._hazir = False
         self._bekleyen_ac = None
+        self._mini = mini
 
         self.setWindowTitle("Bubble")
-        self.resize(1100, 720)
-        self.setMinimumSize(760, 480)
-        self.setStyleSheet("background:#141414;")
+        if mini:
+            self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+                                | Qt.WindowType.WindowStaysOnTopHint)
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            self.setFixedSize(*MINI_BOYUT)
+            self.setStyleSheet("background:transparent;")
+        else:
+            self.resize(1100, 720)
+            self.setMinimumSize(760, 480)
+            self.setStyleSheet("background:#141414;")
 
         if not SAYFA_YOLU.exists():
             raise FileNotFoundError(f"Sohbet arayüzü bulunamadı: {SAYFA_YOLU} "
                                     "(sohbet.html'in arayuz/gorseller/ altında olduğundan emin ol)")
 
-        DEPO_YOLU.mkdir(parents=True, exist_ok=True)
-        self._profil = QWebEngineProfile("bubble-sohbet", self)
-        self._profil.setPersistentStoragePath(str(DEPO_YOLU))
-        self._profil.setCachePath(str(DEPO_YOLU / "onbellek"))
-        self._profil.setPersistentCookiesPolicy(
-            QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
-        self._profil.downloadRequested.connect(self._indirme)
+        if profil is not None:
+            # Mini pencere: aynı yerel depolamayı görmek için ana pencerenin profilini kullanır
+            # (aynı adla ikinci bir profil açılırsa depolama kilitlenir).
+            self._profil = profil
+        else:
+            DEPO_YOLU.mkdir(parents=True, exist_ok=True)
+            self._profil = QWebEngineProfile("bubble-sohbet", self)
+            self._profil.setPersistentStoragePath(str(DEPO_YOLU))
+            self._profil.setCachePath(str(DEPO_YOLU / "onbellek"))
+            self._profil.setPersistentCookiesPolicy(
+                QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
+            self._profil.downloadRequested.connect(self._indirme)   # profil geneli: bir kez bağlanır
 
         ana_url = QUrl.fromLocalFile(str(SAYFA_YOLU))
+        if mini:
+            ana_url.setFragment("mini")   # sayfa bunu görünce kompakt/mini düzene geçer
         self._sayfa = _GuvenliSayfa(self._profil, self, ana_url)
         ayar = self._sayfa.settings()
         ayar.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
@@ -146,7 +187,7 @@ class SohbetPenceresi(QWidget):
         ayar.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
         ayar.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
         ayar.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
-        self._sayfa.setBackgroundColor(QColor("#141414"))
+        self._sayfa.setBackgroundColor(QColor(0, 0, 0, 0) if mini else QColor("#141414"))
 
         self._kopru = _Kopru(self)
         self._kanal = QWebChannel(self._sayfa)
@@ -156,6 +197,9 @@ class SohbetPenceresi(QWidget):
         self._gorunum = QWebEngineView(self)
         self._gorunum.setPage(self._sayfa)
         self._gorunum.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        if mini:
+            self._gorunum.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self._gorunum.setStyleSheet("background: transparent;")
         duzen = QVBoxLayout(self)
         duzen.setContentsMargins(0, 0, 0, 0)
         duzen.addWidget(self._gorunum)
@@ -265,12 +309,88 @@ class SohbetPenceresi(QWidget):
         indirme.setDownloadFileName(hedef.name)
         indirme.accept()
 
-    def goster(self, ayarlar: bool = False) -> None:
+    def goster(self, ayarlar=False) -> None:
+        """ayarlar: False | True (Customize > Görünüm) | "maskot" (Customize > Maskot)."""
         self.show()
         self.raise_()
         self.activateWindow()
         if ayarlar:
+            hedef = "maskot" if ayarlar == "maskot" else "customize"
             if self._hazir:
-                self._kopru.ac.emit("customize")
+                self._kopru.ac.emit(hedef)
             else:
-                self._bekleyen_ac = "customize"
+                self._bekleyen_ac = hedef
+
+
+class MiniSohbet(SohbetPenceresi):
+    """Küçük Bubble'ın yanında açılan mini sohbet. Başka yere tıklanınca (pencere
+    etkinliğini kaybedince) kendiliğinden kapanır. Ana pencerenin profilini paylaşır;
+    sesli konuşma cevapları yalnızca ana pencerenin sayfasına yazılır, mini sayfa
+    bunları storage olayıyla alır (iki sayfa aynı mesajı iki kez eklemesin)."""
+
+    son_kapanis = 0.0   # pencere en son ne zaman kapandı (time.monotonic)
+
+    def __init__(self, paylasimli_yurutucu, yazi_ses=None, *, ana: SohbetPenceresi):
+        super().__init__(paylasimli_yurutucu, yazi_ses, mini=True, profil=ana._profil)
+
+    def ses_baglan(self, yazi_ses) -> None:
+        self._yazi_ses = yazi_ses       # mikrofon düğmesi çalışsın; sinyaller ana pencerede
+
+    # ------------------------------------------------------------------
+
+    def goster_yaninda(self, kucuk) -> None:
+        g = kucuk.frameGeometry()
+        ekran = kucuk.screen().availableGeometry()
+        w, h = self.width(), self.height()
+        x = g.left() + 12 - w                  # Bubble'ın sol üstünde, sağ alt köşesi Bubble'a değer
+        y = g.top() + 30 - h
+        if x < ekran.left():                   # soldaysa sağına aç
+            x = g.right() - 12
+        x = max(ekran.left(), min(x, ekran.right() - w))
+        y = max(ekran.top(), min(y, ekran.bottom() - h))
+        self.move(QPoint(x, y))
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._odak_js()
+        QTimer.singleShot(250, self._odak_dene)
+
+    def mini_kapat(self) -> None:
+        if self.isVisible():
+            self.son_kapanis = time.monotonic()
+            self.hide()
+
+    def _odak_js(self) -> None:
+        self._sayfa.runJavaScript("window.bubbleMiniGoster && window.bubbleMiniGoster();")
+
+    def _odak_dene(self) -> None:
+        if self.isVisible():
+            if not self.isActiveWindow():
+                self.activateWindow()
+                if self.windowHandle() is not None:
+                    self.windowHandle().requestActivate()
+            self._odak_js()
+
+    # Başka yere tıklandı mı? (pencere etkinliği gitti)
+    def changeEvent(self, olay) -> None:
+        super().changeEvent(olay)
+        if olay.type() == QEvent.Type.ActivationChange and self.isVisible() and not self.isActiveWindow():
+            QTimer.singleShot(160, self._odak_kontrol)
+
+    def _odak_kontrol(self) -> None:
+        if not self.isVisible() or self.isActiveWindow():
+            return
+        if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+            return                              # dosya seçici / açılır liste açık
+        pencere = QApplication.activeWindow()
+        while pencere is not None:              # kendi alt penceresi (ör. dosya seçici) etkinse kapatma
+            if pencere is self:
+                return
+            pencere = pencere.parentWidget()
+        self.mini_kapat()
+
+    def keyPressEvent(self, olay) -> None:
+        if olay.key() == Qt.Key.Key_Escape:
+            self.mini_kapat()
+            return
+        super().keyPressEvent(olay)

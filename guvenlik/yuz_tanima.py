@@ -112,3 +112,19 @@ class YuzTanima:
         kirpilmis = cv2.resize(gri[y:y + h, x:x + w], (200, 200))
         _etiket, guven = self._tanyici.predict(kirpilmis)
         return {"yuz_bulundu": True, "eslesme": guven <= self._esik, "guven": float(guven)}
+
+    def yuzleri_coz(self, kare) -> list:
+        """Karedeki TÜM yüzleri döner (dogrula() sadece en büyüğüne bakar).
+        Her eleman: {"kirpik": 200x200 gri, "alan": int, "sahip": bool, "guven": float|None}
+        'sahip' = sahibin kayıtlı yüzüyle eşleşti mi."""
+        gri = cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY)
+        sonuc = []
+        for (x, y, w, h) in self._yuzleri_bul(gri):
+            kirpik = cv2.resize(gri[y:y + h, x:x + w], (200, 200))
+            sahip, guven = False, None
+            if self._egitildi:
+                _etiket, guven = self._tanyici.predict(kirpik)
+                sahip = guven <= self._esik
+            sonuc.append({"kirpik": kirpik, "alan": int(w * h), "sahip": bool(sahip),
+                          "guven": None if guven is None else float(guven)})
+        return sonuc
