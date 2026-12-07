@@ -29,6 +29,7 @@ from collections import Counter
 from PyQt6.QtCore import QCoreApplication, QObject, QThread, QTimer, pyqtSignal
 
 from cekirdek import ayarlar
+from cekirdek import platform_uyum
 from guvenlik.yuz_tanima import YuzTanima
 from guvenlik.kamera import kare_yakala, kareler_yakala, KameraOturumu
 from guvenlik.kilit_ekrani import KilitEkrani
@@ -81,6 +82,8 @@ DAVETSIZ_SESLERI = ["Seni tanıyorum. Yetkin yok, kilitliyorum.", "Yine mi? Kili
 
 def _kilitli_mi():
     """True/False; tespit edilemezse None."""
+    if os.name == "nt":
+        return platform_uyum.kilitli_mi()
     sid = os.environ.get("XDG_SESSION_ID")
     if sid:
         try:
@@ -446,10 +449,7 @@ class YuzIzleyici(QObject):
 
     # ------------------------------------------------------------ kilit sırası
     def _os_kilitle(self) -> None:
-        try:
-            subprocess.Popen(["loginctl", "lock-session"])
-        except Exception:
-            pass
+        platform_uyum.os_kilitle()
 
     def _kilitle_sirayla(self, komut: bool = True) -> None:
         """1) işletim sistemi kilidi  2) o açılınca protokol kilidi."""

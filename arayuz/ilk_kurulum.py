@@ -27,6 +27,10 @@ AUTOSTART = Path.home() / ".config" / "autostart"
 
 def otomatik_baslatma_yaz(acik: bool) -> None:
     """Gerçek yolla bubble.desktop yazar (Linux/KDE-GNOME). Kapalıysa siler."""
+    if sys.platform == "win32":
+        from cekirdek import platform_uyum
+        platform_uyum.windows_otomatik_baslatma(PROJE_KOKU, acik)
+        return
     dosya = AUTOSTART / "bubble.desktop"
     if not acik:
         dosya.unlink(missing_ok=True)

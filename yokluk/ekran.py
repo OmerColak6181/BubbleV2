@@ -15,6 +15,9 @@ class EkranKilidiEngel:
         self.p = None
 
     def ac(self):
+        if os.name == "nt":
+            from cekirdek import platform_uyum
+            return platform_uyum.uyku_engel_ac()
         yol = shutil.which("kde-inhibit")
         if yol:
             try:
@@ -39,6 +42,10 @@ class EkranKilidiEngel:
         return len(self.cerezler)
 
     def kapat(self):
+        if os.name == "nt":
+            from cekirdek import platform_uyum
+            platform_uyum.uyku_engel_kapat()
+            return
         if self.p:
             try:
                 os.killpg(self.p.pid, signal.SIGTERM)
