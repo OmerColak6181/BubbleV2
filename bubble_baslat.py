@@ -365,6 +365,22 @@ def main() -> None:
     hologram = HologramBaslatici(HOLOGRAM_DOSYASI)
     kucuk.show()
 
+    # --- TEST: güncellemenin geldiğini doğrulamak için tek seferlik duyuru ---
+    if not ayarlar.oku("premium_duyuru_goruldu"):
+        from PyQt6.QtCore import QTimer as _QT
+        from PyQt6.QtWidgets import QMessageBox as _MB
+
+        def _premium_duyuru() -> None:
+            kutu = _MB()
+            kutu.setWindowTitle("Bubble Premium")
+            kutu.setText("🎉 Tebrikler!\n\nÖmür boyu Bubble Premium kazandınız.")
+            kutu.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+            kutu.finished.connect(lambda *_: ayarlar.yaz(premium_duyuru_goruldu=True))
+            app._premium_kutu = kutu  # referansı tut (silinmesin)
+            kutu.show()
+
+        _QT.singleShot(3000, _premium_duyuru)
+
     sesli = SesliKomut(kucuk_bubble=kucuk)
 
     # Yeni: Claude tarzı sohbet penceresi (+ tema/pet rengi ayarları)
