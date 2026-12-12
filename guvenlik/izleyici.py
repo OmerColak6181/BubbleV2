@@ -126,20 +126,30 @@ class YuzIzleyici(QObject):
         self._kilit_durum = None
         self._kilit_zamanlayici = None
 
+        # Yüz kilidi VARSAYILAN KAPALI (GitHub'dan kuranlarda çıkmasın).
+        # Açmak için .env dosyasına YUZ_KILIDI=1 yaz.
+        self._etkin = os.environ.get("YUZ_KILIDI", "0").strip() == "1"
+
         aralik = aralik_dakika if aralik_dakika is not None else float(
             os.environ.get("YUZ_KILIDI_ARALIK_DK", _VARSAYILAN_ARALIK_DK)
         )
+        self._aralik_ms = int(aralik * 60 * 1000)
         self._zamanlayici = QTimer(self)
         self._zamanlayici.timeout.connect(self._kontrol_et)
-        self._zamanlayici.start(int(aralik * 60 * 1000))
 
         self.onayIstegi.connect(self._onay_ac)
         self._yokluk_islendi = time.time()
         self._yokluk_zamanlayici = QTimer(self)
         self._yokluk_zamanlayici.timeout.connect(self._yokluk_izle)
-        self._yokluk_zamanlayici.start(1500)
+        if self._etkin:
+            self._zamanlayici.start(self._aralik_ms)
+            self._yokluk_zamanlayici.start(1500)
 
     # ------------------------------------------------------------ dış API
+    def etkin_mi(self) -> bool:
+        """YUZ_KILIDI=1 değilse yüz kilidi hiç çalışmaz."""
+        return self._etkin
+
     def ses_baglan(self, ses) -> None:
         self._ses = ses
 
@@ -248,6 +258,8 @@ class YuzIzleyici(QObject):
 
     # ------------------------------------------------------------ ana kontrol
     def _kontrol_et(self) -> None:
+        if not self._etkin:
+            return
         if time.time() < self._ertelenmis_kadar or self._mesgul() or yoklukAktifMi():
             return
         if not self._tanima.kayitli_mi():
@@ -506,7 +518,7 @@ class YuzIzleyici(QObject):
         return self._zamanlayici.isActive()
 
     def izlemeyi_ac(self) -> None:
-        if not self._zamanlayici.isActive():
+        if self._etkin and not self._zamanlayici.isActive():
             self._zamanlayici.start()
 
     def izlemeyi_kapat_onayla(self, basarili_cb=None, basarisiz_cb=None) -> None:

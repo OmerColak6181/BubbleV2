@@ -196,6 +196,7 @@ def tepsi_ikonunu_kur(app: QApplication, kucuk: KucukBubble, hologram: "Hologram
     menu.addSeparator()
 
     izleme_eylemi = QAction("", menu)
+    yuz_etkin = yuz_izleyici.etkin_mi()
 
     def _izleme_etiketini_guncelle() -> None:
         izleme_eylemi.setText(
@@ -212,9 +213,9 @@ def tepsi_ikonunu_kur(app: QApplication, kucuk: KucukBubble, hologram: "Hologram
 
     _izleme_etiketini_guncelle()
     izleme_eylemi.triggered.connect(_izleme_toggle)
-    menu.addAction(izleme_eylemi)
-
-    menu.addSeparator()
+    if yuz_etkin:  # yüz kilidi kapalıysa menüde hiç görünmesin
+        menu.addAction(izleme_eylemi)
+        menu.addSeparator()
 
     yeniden_baslat_eylemi = QAction("Yeniden Başlat", menu)
     yeniden_baslat_eylemi.triggered.connect(_yeniden_baslat)
@@ -339,12 +340,13 @@ def main() -> None:
     mail_yetenegi = yetenek_kayit.yetenegi_getir("mail")
     if mail_yetenegi is not None:
         mail_yetenegi.izleyici_baglan(mail_izleyici)
-    if not yuz_izleyici.kayitli_mi():
+    if yuz_izleyici.etkin_mi() and not yuz_izleyici.kayitli_mi():
         print("Yüz kilidi aktif ama henüz yüzün kaydedilmemiş - sohbette")
         print("'yüzümü kaydet' yazarak kaydedebilirsin.\n")
 
     # İlk kurulumdan sonra yüzü otomatik kaydet (başarısız olursa bir sonraki açılışta tekrar dener).
-    if ayarlar.oku("yuz_kaydi_bekliyor") and not yuz_izleyici.kayitli_mi():
+    if (yuz_izleyici.etkin_mi() and ayarlar.oku("yuz_kaydi_bekliyor")
+            and not yuz_izleyici.kayitli_mi()):
         def _ilk_yuz_kaydi() -> None:
             print("Yüzünü kaydediyorum, kameraya bak...")
             try:
