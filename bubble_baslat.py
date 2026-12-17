@@ -54,6 +54,7 @@ from cekirdek.llm_istemcisi import NvidiaLLMIstemcisi
 
 from arayuz.kucuk_bubble import KucukBubble
 from arayuz.kisayol import GlobalKisayolDinleyici
+from arayuz import el_sallama
 from arayuz.paylasimli_yurutucu import PaylasimliYurutucu
 from arayuz.hologram_sunucu import HologramSunucu
 from arayuz.whatsapp_koprusu import SohbetKoprusu, sunucuyu_baslat as whatsapp_sunucusunu_baslat
@@ -473,6 +474,7 @@ def main() -> None:
     kisayol.tetiklendi.connect(hologram.ac)
     kisayol.ses_tetiklendi.connect(sesli.dinlemeyi_baslat)
     kisayol.yazi_tetiklendi.connect(yazi_ses.dinlemeyi_baslat)
+    el_sallama.kur(kucuk, kisayol)
     kisayol.baslat()
 
     print("Bubble hazır. Alt+Space ile hologramı aç, Windows+Space ile konuş (yazıya çevrilir), "

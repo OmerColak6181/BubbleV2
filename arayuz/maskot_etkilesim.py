@@ -35,7 +35,25 @@ logger = logging.getLogger("maskot_etkilesim")
 CIFT_TIK_SN = 0.38        # iki sol göz tıkı arası bu kadarsa çift tık
 YENIDEN_ACMA_SN = 0.45    # pencere az önce kapandıysa aynı tık onu tekrar açmasın
 
-VARSAYILAN = {"tekerlek": "ses", "adim": 5, "sag_goz_komut": "", "sag_goz_onay": False}
+KULAKLIKLAR = ("klasik", "kulakustu", "kedi", "kulakici", "retro", "mikrofonlu")
+VARSAYILAN = {"tekerlek": "ses", "adim": 5, "sag_goz_komut": "", "sag_goz_onay": False,
+              "renk": "", "saydamlik": 100, "kulaklik": "klasik",
+              "kulaklik_renk": "#2b2b35", "kulaklik_vurgu": "#ff8a57"}
+_dinleyiciler = []   # ayar kaydedilince çağrılır (küçük Bubble anında güncellensin)
+
+
+def _hex(v, yedek: str) -> str:
+    """'#abc', 'ff7a30', '#FF7A30' -> '#ff7a30'. Geçersizse yedek."""
+    if not isinstance(v, str):
+        return yedek
+    s = v.strip().lstrip("#")
+    if re.fullmatch(r"[0-9a-fA-F]{3}", s):
+        s = "".join(c * 2 for c in s)
+    return "#" + s.lower() if re.fullmatch(r"[0-9a-fA-F]{6}", s) else yedek
+
+
+def dinle(islev) -> None:
+    _dinleyiciler.append(islev)
 TEKERLEK_SECENEKLERI = ("ses", "parlaklik", "kapali")
 
 
@@ -54,6 +72,15 @@ def _temizle(ham) -> dict:
     komut = ham.get("sag_goz_komut", "")
     ayar["sag_goz_komut"] = komut.strip()[:500] if isinstance(komut, str) else ""
     ayar["sag_goz_onay"] = bool(ham.get("sag_goz_onay", False))
+    ayar["renk"] = _hex(ham.get("renk", ""), "")             # boş = varsayılan renk
+    try:
+        ayar["saydamlik"] = max(20, min(100, int(ham.get("saydamlik", 100))))
+    except (TypeError, ValueError):
+        pass
+    if ham.get("kulaklik") in KULAKLIKLAR:
+        ayar["kulaklik"] = ham["kulaklik"]
+    ayar["kulaklik_renk"] = _hex(ham.get("kulaklik_renk"), VARSAYILAN["kulaklik_renk"])
+    ayar["kulaklik_vurgu"] = _hex(ham.get("kulaklik_vurgu"), VARSAYILAN["kulaklik_vurgu"])
     return ayar
 
 
@@ -64,6 +91,11 @@ def ayarlari_oku() -> dict:
 def ayarlari_yaz(ham) -> dict:
     ayar = _temizle(ham)
     depo.ayarla("maskot", ayar)
+    for islev in list(_dinleyiciler):
+        try:
+            islev(ayar)
+        except Exception as e:
+            logger.warning("maskot ayar dinleyicisi: %s", e)
     return ayar
 
 
@@ -191,6 +223,7 @@ class MaskotEtkilesim(QObject):
         self._bekleyen = {"ses": 0, "parlaklik": 0}
         self._isci_calisiyor = False
 
+        dinle(kucuk.gorunum_uygula)     # sohbetteki Maskot sekmesi kaydedince anında uygulanır
         kucuk.goz_tiklandi.connect(self._goz)
         kucuk.tekerlek.connect(self._tekerlek)
 

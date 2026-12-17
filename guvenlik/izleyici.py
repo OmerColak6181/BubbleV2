@@ -32,7 +32,10 @@ from cekirdek import ayarlar
 from cekirdek import platform_uyum
 from guvenlik.yuz_tanima import YuzTanima
 from guvenlik.kamera import kare_yakala, kareler_yakala, KameraOturumu
-from guvenlik.kilit_ekrani import KilitEkrani
+try:                                   # protokol kilidi sadece sahibin kurulumunda var (GitHub'a gitmez)
+    from guvenlik.kilit_ekrani import KilitEkrani
+except ImportError:
+    KilitEkrani = None
 from guvenlik.misafir import Misafirler, anahtar
 from guvenlik.izin_diyalogu import Soru, Uyari
 
@@ -128,7 +131,8 @@ class YuzIzleyici(QObject):
 
         # Yüz kilidi VARSAYILAN KAPALI (GitHub'dan kuranlarda çıkmasın).
         # Açmak için .env dosyasına YUZ_KILIDI=1 yaz.
-        self._etkin = os.environ.get("YUZ_KILIDI", "0").strip() == "1"
+        self._etkin = (os.environ.get("YUZ_KILIDI", "0").strip() == "1"
+                       and KilitEkrani is not None)
 
         aralik = aralik_dakika if aralik_dakika is not None else float(
             os.environ.get("YUZ_KILIDI_ARALIK_DK", _VARSAYILAN_ARALIK_DK)

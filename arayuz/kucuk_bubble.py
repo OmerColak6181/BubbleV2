@@ -310,7 +310,21 @@ class KucukBubble(QWidget):
             self._klonlar_y = KlonYoneticisi(self)
         return self._klonlar_y
 
+    def gorunum_uygula(self, ayar=None) -> None:
+        """Renk / saydamlık / kulaklık stili (sohbet > Customize > Maskot)."""
+        try:
+            if ayar is None:
+                from arayuz import maskot_etkilesim
+                ayar = maskot_etkilesim.ayarlari_oku()
+            self.view.page().runJavaScript(
+                "window.bubble && window.bubble.setAppearance && "
+                f"window.bubble.setAppearance({json.dumps(ayar)});")
+        except Exception:
+            pass
+
     def _yuklendi(self, basarili: bool) -> None:
+        if basarili:
+            self.gorunum_uygula()
         if basarili and self._pet_renk:
             self.renk_uygula(self._pet_renk)
         # görünüm değişip sayfa yenilenirse kulaklık durumu kaybolmasın
