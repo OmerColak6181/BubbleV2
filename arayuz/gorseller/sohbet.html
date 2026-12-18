@@ -1676,7 +1676,7 @@ button:hover{transform:translateY(-8px)}
       function renderMaskotTab() {
         const box = $("#settingsContent");
         if (!host || typeof host.maskotAyarGetir !== "function") {
-          box.innerHTML = `<div class="notice">${icon("info")}<span>Maskot ayarları yalnızca Bubble uygulamasının içinde çalışır.</span></div>`;
+          box.innerHTML = `<div class="notice">${icon("info")}<span>Maskot ayarları yalnızca Bubble uygulamasının içinde çalışır.${hostHata ? " (" + hostHata + ")" : ""}</span></div>`;
           return;
         }
         host.maskotAyarGetir(raw => {
@@ -2366,13 +2366,26 @@ button:hover{transform:translateY(-8px)}
       }
       function hostMikrofon() { host.mikrofon(); toast("Dinliyorum… bip sesinden sonra konuş."); }
       function hostTema() { if (host) { try { host.tema(state.profile.accent, state.profile.theme); } catch {} } }
-      function hostBaglan() {
-        if (!(window.qt && window.qt.webChannelTransport)) return;
+      let hostHata = "";
+      let hostDeneniyor = false;
+      function hostBaglan(deneme = 0) {
+        if (host || hostDeneniyor) return;
+        if (!(window.qt && window.qt.webChannelTransport)) {
+          hostHata = "köprü bulunamadı (qt.webChannelTransport yok)";
+          if (deneme < 40) setTimeout(() => hostBaglan(deneme + 1), 250);
+          return;
+        }
+        hostDeneniyor = true;
         const s = document.createElement("script");
         s.src = "qrc:///qtwebchannel/qwebchannel.js";
+        s.onerror = () => {
+          hostDeneniyor = false;
+          hostHata = "qwebchannel.js yüklenemedi";
+          if (deneme < 40) setTimeout(() => hostBaglan(deneme + 1), 500);
+        };
         s.onload = () => new QWebChannel(window.qt.webChannelTransport, kanal => {
           const k = kanal.objects.bubbleKopru;
-          if (!k) return;
+          if (!k) { hostDeneniyor = false; hostHata = "bubbleKopru nesnesi yok"; return; }
           k.cevap.connect(hostCevapIsle);
           k.sesliMetin.connect(metin => { hostDisaridan = true; sendMessage(String(metin)); });
           k.sesliCevap.connect((metin, rol) => { const id = hostSesliSira.shift(); if (id) hostCevapIsle(id, metin, rol); });
@@ -2381,7 +2394,9 @@ button:hover{transform:translateY(-8px)}
             else if (sayfa === "maskot") { customTab = "maskot"; navigate("customize"); }
           });
           host = k;
+          hostHata = "";
           k.hazir();
+          if (customTab === "maskot" && $("#settingsContent")) renderMaskotTab();
         });
         document.head.appendChild(s);
       }
