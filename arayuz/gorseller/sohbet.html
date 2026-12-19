@@ -712,7 +712,7 @@
       if (MINI) { document.documentElement.classList.add("mini"); document.body.classList.add("mini"); }
       let host = null, hostDisaridan = false;            // BUBBLE-HOST: Qt köprüsü (yoksa sayfa eskisi gibi çalışır)
       const hostBekleyen = new Map(), hostSesliSira = [];
-      const DEFAULT_PROFILE = { name: "Ümeyir", occupation: "", instructions: "", style: "balanced", theme: "dark", accent: "coral", compact: true, autoRead: false };
+      const DEFAULT_PROFILE = { name: "", occupation: "", instructions: "", style: "balanced", theme: "dark", accent: "coral", compact: true, autoRead: false };
       const ACCENTS = { coral: "#d77958", blue: "#7fa5ca", sage: "#91ac8c" };
       const MODELS = {
         sonnet: { name: "Sonnet 5.5", description: "Günlük işler için dengeli ve yetenekli" },
@@ -835,23 +835,9 @@ button:hover{transform:translateY(-8px)}
           plan: "free",
           model: "sonnet",
           effort: "medium",
-          projects: [
-            { id: "p-bubble", name: "Bubble", description: "Bubble'ı birlikte geliştirdiğimiz çalışma alanı. Fikirler, arayüz ve entegrasyonlar.", instructions: "Bubble projesine odaklan. Sade, kullanılabilir ve tamamen çalışan çözümler öner.", pinned: true, files: [], createdAt: now },
-            { id: "p-music", name: "müzik sunucusu", description: "Müzik sunucusu kurulumu, uzaktan kontrol ve geliştirme notları.", instructions: "", pinned: true, files: [], createdAt: now - 86400000 }
-          ],
-          chats: titles.map((title, i) => ({
-            id: "seed-" + i, title, createdAt: now - i * 43200000, updatedAt: now - i * 43200000,
-            projectId: [1, 4, 5, 6, 7, 9, 11, 17].includes(i) ? "p-bubble" : [12, 16].includes(i) ? "p-music" : null,
-            starred: false, archived: false, messages: [], seed: true
-          })).concat([{
-            id: "c-whatsapp", title: "WhatsApp entegrasyonunda mesaj gönderme", createdAt: now - 25 * 43200000,
-            updatedAt: now - 25 * 43200000, projectId: "p-bubble", starred: true, archived: false, messages: [], seed: true
-          }]),
-          artifacts: [
-            { id: "a-welcome", name: "Bubble başlangıç sayfası", type: "html", content: EXAMPLES.welcome, createdAt: now, updatedAt: now, preview: "web" },
-            { id: "a-notes", name: "Haftalık yapılacaklar", type: "markdown", content: "# Bu haftanın küçük adımları\n\n## Ürün\n- Bubble menüsünü tamamla\n- Mobil görünümü test et\n- Proje dosyalarını düzenle\n\n## Kendine ayır\n- Yeni bir fikir not al\n- Tamamladıklarını gözden geçir\n\n> Her gün küçük bir adım.", createdAt: now, updatedAt: now, preview: "doc" },
-            { id: "a-palette", name: "Doğadan bir renk paleti", type: "html", content: EXAMPLES.palette, createdAt: now, updatedAt: now, preview: "palette" }
-          ]
+          projects: [],
+          chats: [],
+          artifacts: []
         };
       }
 
@@ -1079,7 +1065,7 @@ button:hover{transform:translateY(-8px)}
           <button class="history-link" data-action="open-chat" data-id="${esc(c.id)}" title="${esc(c.title)}"><span class="history-dot"></span><span class="text-ellipsis">${esc(c.title)}</span></button>
           ${ib("dots", "chat-menu", "Sohbet seçenekleri", `data-id="${esc(c.id)}"`, "history-more")}
         </div>`).join("") : `<div class="history-empty">Burada henüz sohbet yok.<br><button class="view-all" data-action="reset-chat-filter">Tüm sohbetleri göster</button></div>`;
-        const name = String(state.profile.name || "Ümeyir");
+        const name = String(state.profile.name || "Kullanıcı");
         $("#profileButton").innerHTML = `<span class="avatar">${esc(name.charAt(0).toLocaleUpperCase("tr-TR").replace("Ü", "U"))}</span><span class="text-ellipsis">${esc(name)}</span><span class="profile-plan">· ${state.plan === "pro" ? "Pro" : "Free"}</span>${icon("down")}`;
       }
 
@@ -1382,8 +1368,14 @@ button:hover{transform:translateY(-8px)}
         renderMessages(true); updateComposer();
         let responseText;
         try {
+          if (!host && window.qt) {                    // uygulamadayız ama köprü henüz bağlanmadı: biraz bekle
+            hostBaglan();
+            for (let i = 0; i < 20 && !host; i++) await new Promise(r => setTimeout(r, 250));
+          }
           if (host) {
             responseText = await hostReply(answer.id, user, disaridan);
+          } else if (window.qt) {                      // köprü yok: sahte "yerel önizleme" cevabı VERME, sebebi göster
+            responseText = "**Bubble çekirdeğine bağlanılamadı.**\n\nSebep: " + (hostHata || "bilinmiyor") + "\n\nBu ekranı Bubble geliştiricisine gönder.";
           } else if (connected) {
             const timeout = setTimeout(() => task.controller.abort(), 60000);
             try { responseText = await connectedReply(chat, task.controller.signal); }
@@ -1470,7 +1462,7 @@ button:hover{transform:translateY(-8px)}
         openPopover(anchor, "app", `<div class="menu-brand">Bubble</div>${menuRow("plus", "Yeni sohbet", "new-chat")}${menuRow("search", "Sohbetlerde ara <kbd>Ctrl K</kbd>", "search")}${menuRow("folder", "Projeler", "nav", 'data-view="projects"')}<div class="menu-divider"></div>${menuRow("settings", "Ayarlar", "settings")}${menuRow("terminal", "Klavye kısayolları", "shortcuts")}${menuRow("info", "Bubble hakkında", "about")}`, 235);
       }
       function openProfileMenu(anchor) {
-        openPopover(anchor, "profile", `<div style="padding:12px 10px 10px"><strong style="font-size:13px;font-weight:400">${esc(state.profile.name)}</strong><div class="help-text" style="margin-top:5px">Kişisel çalışma alanı · ${state.plan === "pro" ? "Pro önizleme" : "Free"}</div></div><div class="menu-divider"></div>${menuRow("spark", state.plan === "pro" ? "Planı yönet" : "Planı yükselt", "upgrade")}${menuRow("settings", "Ayarlar", "settings")}${menuRow("briefcase", "Bubble'ı özelleştir", "nav", 'data-view="customize"')}<div class="menu-divider"></div>${menuRow("download", "Verilerini dışa aktar", "export-data")}${menuRow("upload", "Yedekten içe aktar", "import-data")}${menuRow("terminal", "Klavye kısayolları", "shortcuts")}<div class="menu-divider"></div>${menuRow("trash", "Çalışma alanını sıfırla", "clear-data", "", "danger")}`, 245);
+        openPopover(anchor, "profile", `<div style="padding:12px 10px 10px"><strong style="font-size:13px;font-weight:400">${esc(state.profile.name || "Kullanıcı")}</strong><div class="help-text" style="margin-top:5px">Kişisel çalışma alanı · ${state.plan === "pro" ? "Pro önizleme" : "Free"}</div></div><div class="menu-divider"></div>${menuRow("spark", state.plan === "pro" ? "Planı yönet" : "Planı yükselt", "upgrade")}${menuRow("settings", "Ayarlar", "settings")}${menuRow("briefcase", "Bubble'ı özelleştir", "nav", 'data-view="customize"')}<div class="menu-divider"></div>${menuRow("download", "Verilerini dışa aktar", "export-data")}${menuRow("upload", "Yedekten içe aktar", "import-data")}${menuRow("terminal", "Klavye kısayolları", "shortcuts")}<div class="menu-divider"></div>${menuRow("trash", "Çalışma alanını sıfırla", "clear-data", "", "danger")}`, 245);
       }
       function openChatMenu(anchor, id) {
         const chat = getChat(id);
@@ -1547,7 +1539,7 @@ button:hover{transform:translateY(-8px)}
       }
       function conversationText(chat) {
         ensureSeedMessages(chat);
-        return "# " + chat.title + "\n\n" + chat.messages.map(m => `## ${m.role === "user" ? state.profile.name : "Bubble"}\n\n${m.content}`).join("\n\n---\n\n");
+        return "# " + chat.title + "\n\n" + chat.messages.map(m => `## ${m.role === "user" ? (state.profile.name || "Kullanıcı") : "Bubble"}\n\n${m.content}`).join("\n\n---\n\n");
       }
       function openShare(id) {
         const chat = getChat(id);
@@ -1672,10 +1664,25 @@ button:hover{transform:translateY(-8px)}
         toast("Çalışman Artifacts'e kaydedildi.");
       }
 
+      const MK_PALET = ["#ff6b35", "#ef4444", "#ec4899", "#a855f7", "#6366f1", "#3b82f6", "#06b6d4", "#10b981", "#84cc16", "#facc15", "#f8fafc", "#2b2b35"];
+      function mkHex(v, yedek) {
+        let t = String(v || "").trim().replace(/^#/, "");
+        if (/^[0-9a-f]{3}$/i.test(t)) t = t.split("").map(c => c + c).join("");
+        return /^[0-9a-f]{6}$/i.test(t) ? "#" + t.toLowerCase() : yedek;
+      }
+      function renkSatiri(ad, id, deger, varsayilanVar) {
+        const sw = MK_PALET.map(c => `<button type="button" data-mkrenk="${c}" data-mkhedef="${id}" title="${c}" style="width:22px;height:22px;border-radius:50%;border:2px solid ${deger.toLowerCase() === c ? "var(--text,#fff)" : "var(--border)"};background:${c};cursor:pointer;padding:0"></button>`).join("");
+        const vars = varsayilanVar ? `<button type="button" data-mkrenk="" data-mkhedef="${id}" style="border:1px solid var(--border);background:var(--surface-2);border-radius:6px;padding:2px 8px;cursor:pointer;color:inherit">Varsayılan</button>` : "";
+        const gecerli = mkHex(deger, "#ff6b35");
+        return `<div class="field"><label for="${id}">${ad}</label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0">${vars}${sw}</div>
+          <div style="display:flex;gap:8px;align-items:center"><input id="${id}" value="${esc(deger)}" maxlength="9" placeholder="#ff7a30" autocomplete="off" spellcheck="false" style="width:120px">
+          <input type="color" id="${id}Pick" value="${gecerli}" style="width:36px;height:30px;padding:0;border:none;background:none"></div></div>`;
+      }
       function renderMaskotTab() {
         const box = $("#settingsContent");
         if (!host || typeof host.maskotAyarGetir !== "function") {
-          box.innerHTML = `<div class="notice">${icon("info")}<span>Maskot ayarları yalnızca Bubble uygulamasının içinde çalışır.</span></div>`;
+          box.innerHTML = `<div class="notice">${icon("info")}<span>Maskot ayarları yalnızca Bubble uygulamasının içinde çalışır.${hostHata ? " (" + hostHata + ")" : ""}</span></div>`;
           return;
         }
         host.maskotAyarGetir(raw => {
@@ -1691,7 +1698,16 @@ button:hover{transform:translateY(-8px)}
                 <input id="mkAdim" type="number" min="1" max="25" value="${Number(a.adim) || 5}" style="${alan};width:72px"></div></div>
             <div class="form-card"><h2>Sağ göz</h2><p>Sağ göze tıklayınca çalışacak komut. Boş bırakırsan hiçbir şey olmaz.</p>
               <div class="field"><label for="mkKomut">Komut</label><input id="mkKomut" value="${esc(a.sag_goz_komut || "")}" maxlength="500" placeholder="Örneğin: xdg-open ~/Belgeler" autocomplete="off" spellcheck="false"></div>
-              <label class="setting-row"><span><strong>Çalıştırmadan önce sor</strong><small>Riskli bir komutsa işaretle; her tıkta onay penceresi çıkar.</small></span><input class="switch" id="mkOnay" type="checkbox" ${a.sag_goz_onay ? "checked" : ""}></label></div>`;
+              <label class="setting-row"><span><strong>Çalıştırmadan önce sor</strong><small>Riskli bir komutsa işaretle; her tıkta onay penceresi çıkar.</small></span><input class="switch" id="mkOnay" type="checkbox" ${a.sag_goz_onay ? "checked" : ""}></label></div>
+            <div class="form-card"><h2>Renk ve saydamlık</h2><p>Bubble'ın gövde rengi ve ne kadar saydam olacağı. Paletten seç ya da hex kodu yaz (örn. #4fb0ff).</p>
+              ${renkSatiri("Renk", "mkRenk", a.renk || "", true)}
+              <div class="setting-row"><div><strong>Saydamlık</strong><small>Düşük değer = daha saydam. <span id="mkSayLbl">%${Number(a.saydamlik) || 100}</span></small></div>
+                <input id="mkSaydamlik" type="range" min="20" max="100" step="5" value="${Number(a.saydamlik) || 100}" oninput="document.getElementById('mkSayLbl').textContent='%'+this.value"></div></div>
+            <div class="form-card"><h2>Kulaklık</h2><p>Müzik çalarken takılan kulaklığın stili ve renkleri.</p>
+              <div class="setting-row"><div><strong>Stil</strong><small>Müzik çalmıyorsa kulaklık görünmez.</small></div>
+                <select id="mkKulaklik" style="${alan}">${[["klasik", "Klasik"], ["kulakustu", "Kulak üstü (kalın)"], ["kedi", "Kedi kulaklı"], ["kulakici", "Kulak içi"], ["retro", "Retro"], ["mikrofonlu", "Mikrofonlu"]].map(([v, ad]) => `<option value="${v}" ${a.kulaklik === v ? "selected" : ""}>${ad}</option>`).join("")}</select></div>
+              ${renkSatiri("Kulaklık rengi", "mkKulRenk", a.kulaklik_renk || "#2b2b35", false)}
+              ${renkSatiri("Vurgu rengi", "mkKulVurgu", a.kulaklik_vurgu || "#ff8a57", false)}</div>`;
         });
       }
       function maskotKaydet() {
@@ -1700,11 +1716,28 @@ button:hover{transform:translateY(-8px)}
         host.maskotAyarKaydet(JSON.stringify({
           tekerlek: $("#mkTekerlek")?.value || "ses", adim,
           sag_goz_komut: ($("#mkKomut")?.value || "").trim().slice(0, 500),
-          sag_goz_onay: !!$("#mkOnay")?.checked
+          sag_goz_onay: !!$("#mkOnay")?.checked,
+          renk: mkHex($("#mkRenk")?.value, ""),
+          saydamlik: parseInt($("#mkSaydamlik")?.value, 10) || 100,
+          kulaklik: $("#mkKulaklik")?.value || "klasik",
+          kulaklik_renk: mkHex($("#mkKulRenk")?.value, "#2b2b35"),
+          kulaklik_vurgu: mkHex($("#mkKulVurgu")?.value, "#ff8a57")
         }));
         toast("Maskot ayarı kaydedildi.");
       }
-      document.addEventListener("change", event => { if (event.target.id && event.target.id.startsWith("mk")) maskotKaydet(); });
+      document.addEventListener("change", event => {
+        const id = event.target.id;
+        if (!id || !id.startsWith("mk")) return;
+        if (id.endsWith("Pick")) { const t = $("#" + id.slice(0, -4)); if (t) t.value = event.target.value; }
+        maskotKaydet();
+        if (/^mk(Renk|KulRenk|KulVurgu)/.test(id)) renderMaskotTab();
+      });
+      document.addEventListener("click", event => {
+        const b = event.target.closest && event.target.closest("[data-mkrenk]");
+        if (!b) return;
+        const t = $("#" + b.dataset.mkhedef);
+        if (t) { t.value = b.dataset.mkrenk; maskotKaydet(); renderMaskotTab(); }
+      });
 
       function renderCustomize() {
         $("#workspace").innerHTML = `<div class="page-scroll"><div class="page-shell settings-shell"><div class="page-heading"><h1>Customize Bubble</h1></div><p class="page-description">Sana daha çok benzeyen bir çalışma alanı.</p>
@@ -2116,7 +2149,7 @@ button:hover{transform:translateY(-8px)}
             editorPreview = false; navigate("code"); break;
           }
           case "profileForm":
-            state.profile.name = String(data.get("name")).trim() || "Ümeyir";
+            state.profile.name = String(data.get("name")).trim() || "Kullanıcı";
             state.profile.occupation = String(data.get("occupation")).trim();
             state.profile.instructions = String(data.get("instructions")).trim();
             state.profile.style = String(data.get("style"));
@@ -2339,13 +2372,26 @@ button:hover{transform:translateY(-8px)}
       }
       function hostMikrofon() { host.mikrofon(); toast("Dinliyorum… bip sesinden sonra konuş."); }
       function hostTema() { if (host) { try { host.tema(state.profile.accent, state.profile.theme); } catch {} } }
-      function hostBaglan() {
-        if (!(window.qt && window.qt.webChannelTransport)) return;
+      let hostHata = "";
+      let hostDeneniyor = false;
+      function hostBaglan(deneme = 0) {
+        if (host || hostDeneniyor) return;
+        if (!(window.qt && window.qt.webChannelTransport)) {
+          hostHata = "köprü bulunamadı (qt.webChannelTransport yok)";
+          if (deneme < 40) setTimeout(() => hostBaglan(deneme + 1), 250);
+          return;
+        }
+        hostDeneniyor = true;
         const s = document.createElement("script");
         s.src = "qrc:///qtwebchannel/qwebchannel.js";
+        s.onerror = () => {
+          hostDeneniyor = false;
+          hostHata = "qwebchannel.js yüklenemedi";
+          if (deneme < 40) setTimeout(() => hostBaglan(deneme + 1), 500);
+        };
         s.onload = () => new QWebChannel(window.qt.webChannelTransport, kanal => {
           const k = kanal.objects.bubbleKopru;
-          if (!k) return;
+          if (!k) { hostDeneniyor = false; hostHata = "bubbleKopru nesnesi yok"; return; }
           k.cevap.connect(hostCevapIsle);
           k.sesliMetin.connect(metin => { hostDisaridan = true; sendMessage(String(metin)); });
           k.sesliCevap.connect((metin, rol) => { const id = hostSesliSira.shift(); if (id) hostCevapIsle(id, metin, rol); });
@@ -2354,7 +2400,9 @@ button:hover{transform:translateY(-8px)}
             else if (sayfa === "maskot") { customTab = "maskot"; navigate("customize"); }
           });
           host = k;
+          hostHata = "";
           k.hazir();
+          if (customTab === "maskot" && $("#settingsContent")) renderMaskotTab();
         });
         document.head.appendChild(s);
       }
