@@ -9,3 +9,5 @@ sounddevice
 pygame
 edge-tts
 opencv-contrib-python
+
+PyQt6-WebEngine
