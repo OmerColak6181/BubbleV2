@@ -83,6 +83,12 @@ class _GuvenliSayfa(QWebEnginePage):
 
     def javaScriptConsoleMessage(self, seviye, mesaj, satir, kaynak):
         logger.debug("sayfa: %s (satır %s)", mesaj, satir)
+        try:   # sayfa hatalarını dosyaya da yaz (Windows'ta sorun ararken lazım)
+            DEPO_YOLU.mkdir(parents=True, exist_ok=True)
+            with open(DEPO_YOLU.parent / "sohbet-sayfa.log", "a", encoding="utf-8") as f:
+                f.write(f"[{seviye}] {mesaj} ({kaynak}:{satir})\n")
+        except Exception:
+            pass
 
 
 class _Kopru(QObject):

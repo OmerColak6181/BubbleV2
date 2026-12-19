@@ -1368,8 +1368,14 @@ button:hover{transform:translateY(-8px)}
         renderMessages(true); updateComposer();
         let responseText;
         try {
+          if (!host && window.qt) {                    // uygulamadayız ama köprü henüz bağlanmadı: biraz bekle
+            hostBaglan();
+            for (let i = 0; i < 20 && !host; i++) await new Promise(r => setTimeout(r, 250));
+          }
           if (host) {
             responseText = await hostReply(answer.id, user, disaridan);
+          } else if (window.qt) {                      // köprü yok: sahte "yerel önizleme" cevabı VERME, sebebi göster
+            responseText = "**Bubble çekirdeğine bağlanılamadı.**\n\nSebep: " + (hostHata || "bilinmiyor") + "\n\nBu ekranı Umeyir'e gönder.";
           } else if (connected) {
             const timeout = setTimeout(() => task.controller.abort(), 60000);
             try { responseText = await connectedReply(chat, task.controller.signal); }
