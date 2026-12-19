@@ -1,7 +1,10 @@
 """Yokluk modu durum makinesi: UYANIK / YOKLUK / UYKU.
 Aktiviteler: fonk(dur) şeklinde, dur bir threading.Event; set olunca hemen çıkmalı."""
 import json, os, random, subprocess, sys, threading, time
-from yokluk.izleyici import Izleyici
+if os.name == "nt":
+    from yokluk.izleyici_win import Izleyici
+else:
+    from yokluk.izleyici import Izleyici
 from yokluk import ortak
 
 UYANIK, YOKLUK, UYKU, KILITLI = "uyanik", "yokluk", "uyku", "kilitli"
@@ -43,7 +46,10 @@ def klonOyunu(suruc, dur, yaz=None):
         except Exception:
             p.kill()
 
-from yokluk.gosteri import terminalGosterisi, yazmaGosterisi, cizimGosterisi  # noqa: E402
+if os.name == "nt":
+    from yokluk.gosteri_win import terminalGosterisi, yazmaGosterisi, cizimGosterisi  # noqa: E402
+else:
+    from yokluk.gosteri import terminalGosterisi, yazmaGosterisi, cizimGosterisi  # noqa: E402
 
 
 class YoklukModu:

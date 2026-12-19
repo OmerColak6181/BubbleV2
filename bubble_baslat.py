@@ -293,6 +293,11 @@ def main() -> None:
         # Silme / çok dosya taşıma onayları da aynı köprüden (hologram) sorulur.
         yorumlayici_yetenegi.koprusu_baglan(sunucu.onay_koprusu)
 
+    wt_yetenegi = yetenek_kayit.yetenegi_getir("windows_terminal")
+    if wt_yetenegi is not None:
+        # Masaüstü düzenleme önizlemesi + onayı da aynı köprüden sorulur.
+        wt_yetenegi.koprusu_baglan(sunucu.onay_koprusu)
+
     whatsapp_koprusu = SohbetKoprusu(paylasimli, kucuk_bubble=kucuk)
     whatsapp_sunucusunu_baslat(whatsapp_koprusu, port=WHATSAPP_KOPRU_PORTU)
     print(f"WhatsApp köprüsü hazır: http://127.0.0.1:{WHATSAPP_KOPRU_PORTU}/api/chat")

@@ -1,7 +1,8 @@
 """Turuncu imleç parıltısı: saydam, tıklamayı geçiren küçük pencere (XWayland/xcb).
 Ayrı süreç olarak çalışır; stdin'den 'x y' (0..1 ekran oranı) satırları okur."""
 import os, sys, math, time, random
-os.environ["QT_QPA_PLATFORM"] = "xcb"
+if os.name != "nt":
+    os.environ["QT_QPA_PLATFORM"] = "xcb"
 from PyQt6.QtCore import Qt, QTimer, QSocketNotifier, QRectF, QPointF
 from PyQt6.QtGui import QPainter, QColor, QRadialGradient, QLinearGradient, QPen
 from PyQt6.QtWidgets import QApplication, QWidget
@@ -14,7 +15,7 @@ ACILAR = {"alt": 0, "ust": 180, "sag": -90, "sol": 90}
 def ortak(w):
     w.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
                      | Qt.WindowType.Tool | Qt.WindowType.WindowTransparentForInput
-                     | Qt.WindowType.X11BypassWindowManagerHint)
+                     | (Qt.WindowType.Widget if os.name == "nt" else Qt.WindowType.X11BypassWindowManagerHint))
     w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     w.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 

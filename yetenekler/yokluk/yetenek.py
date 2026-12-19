@@ -110,13 +110,14 @@ class YoklukYetenegi(TemelYetenek):
 
     # ---- iç ----
     def _hazirla(self):
-        if os.name == "nt":
-            return None, "Yokluk modu şimdilik sadece Linux'ta var."
         with self._kilit:
             if self.mod:
                 return self.mod, None
             try:
-                from yokluk.surucu import Surucu
+                if os.name == "nt":
+                    from yokluk.surucu_win import Surucu
+                else:
+                    from yokluk.surucu import Surucu
                 from yokluk.ekran import EkranKilidiEngel
                 from yokluk.katmankopru import KatmanKopru
                 from yokluk.durum import YoklukModu, fareGezintisi, klonOyunu, terminalGosterisi, yazmaGosterisi, cizimGosterisi
@@ -127,7 +128,7 @@ class YoklukYetenegi(TemelYetenek):
                                  azamiSaniye=int(self.ayar.get("azamiDk", 20)) * 60,
                                  tekrarEsik=int(self.ayar.get("tekrar", 5)),
                                  kilitle=bool(self.ayar.get("kilitle", True)),
-                                 kilitDongusu=bool(self.ayar.get("kilitDongusu", False)),
+                                 kilitDongusu=bool(self.ayar.get("kilitDongusu", False)) and os.name != "nt",
                                  kilitBekleSaniye=int(self.ayar.get("kilitBekleDk", 30)) * 60)
                 if not mod.izleyici._cihaz:
                     mod.izleyici.durdur()

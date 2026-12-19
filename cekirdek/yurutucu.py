@@ -15,6 +15,8 @@ yeteneğine "onay_sor" çağrısı yapılır - bu bile normal bir calistir()
 import logging
 import re
 
+from cekirdek import hata_log
+
 logger = logging.getLogger("cekirdek.yurutucu")
 
 PLACEHOLDER_DESENI = re.compile(r"\{\{(adim_\d+)\.cikti\}\}")
@@ -89,6 +91,7 @@ class Yurutucu:
                 basarisiz_adimlar[adim_id] = sonuc["hata"]
                 basarisiz_adim_idler.add(adim_id)
                 logger.warning("Adım %s başarısız: %s", adim_id, sonuc["hata"])
+                hata_log.kaydet("yurutucu", f"{adim['yetenek']}.{adim['aksiyon']} başarısız: {sonuc['hata']}")
 
         self.baglam.plan_bitir()
 
@@ -158,6 +161,7 @@ class Yurutucu:
             return yetenek.calistir(aksiyon, params)
         except Exception as hata:
             # yetenek kendi hatasını yakalamamış olabilir - burada çekirdek çökmesin
+            hata_log.istisna(f"yurutucu:{yetenek_adi}.{aksiyon}", hata)
             return {"basarili": False, "cikti": None, "hata": f"beklenmedik hata: {hata}"}
 
     def _onay_iste(self, adim: dict) -> bool:

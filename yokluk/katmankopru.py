@@ -10,7 +10,7 @@ class KatmanKopru:
 
     def ac(self):
         yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "katman.py")
-        env = dict(os.environ, QT_QPA_PLATFORM="xcb")
+        env = dict(os.environ) if os.name == "nt" else dict(os.environ, QT_QPA_PLATFORM="xcb")
         self.p = subprocess.Popen([sys.executable, yol, self.kenar], stdin=subprocess.PIPE, text=True, env=env)
 
     def konum(self, x, y):

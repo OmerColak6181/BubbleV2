@@ -103,10 +103,8 @@ class SistemYetenegi(TemelYetenek):
     def _kabuk_komutu(self, cmd: str, timeout: int = 20) -> dict:
         try:
             if _IS_WINDOWS:
-                result = subprocess.run(
-                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
-                    capture_output=True, text=True, timeout=timeout,
-                )
+                from yetenekler.windows_terminal.yetenek import guvenli_calistir
+                return guvenli_calistir(cmd, self, timeout)
             else:
                 is_background = cmd.rstrip().endswith("&")
                 result = subprocess.run(

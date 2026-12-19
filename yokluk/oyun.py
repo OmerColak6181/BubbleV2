@@ -126,7 +126,10 @@ class Oyun(QWidget):
         self.imlec = (mx, my)
         self.hedefHucre = self.baslangic
         if mod == "bubble" and suruc is None:
-            from yokluk.surucu import Surucu
+            if os.name == "nt":
+                from yokluk.surucu_win import Surucu
+            else:
+                from yokluk.surucu import Surucu
             self.suruc = Surucu()
         self.son = time.time()
         zm = QTimer(self)
