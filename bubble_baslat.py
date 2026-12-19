@@ -1,3 +1,8 @@
+# BUBBLE-UTF8: Windows'ta kayit dosyasina yazarken Turkce harf hatasi olmasin
+import sys as _sys
+for _a in (_sys.stdout, _sys.stderr):
+    if _a is not None and hasattr(_a, 'reconfigure'):
+        _a.reconfigure(encoding='utf-8', errors='replace')
 """
 bubble_baslat.py
 
