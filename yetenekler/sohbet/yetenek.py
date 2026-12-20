@@ -63,8 +63,8 @@ _NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 # NVIDIA modelleri aniden kalkabiliyor (410/404): bir model başarısız olursa sıradaki denenir.
 # Listede görünmek çalışmak demek değil; 15.11.2026'da curl ile 200 dönenler:
 _NVIDIA_MODEL_ZINCIRI = [
+    "qwen/qwen4-35b-a3b",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-bolt-e4b",
 ]
 
 # openrouter.ai/api/v1/models üzerinden 23.08.2026'da doğrulanmış ücretsiz
@@ -174,7 +174,7 @@ class SohbetYetenegi(TemelYetenek):
         mesajlar = [{"role": "system", "content": sistem}, {"role": "user", "content": mesaj}]
         return self._saglayicilara_sor(mesajlar, maks_token, nvidia_zaman_asimi=45)
 
-    def _saglayicilara_sor(self, mesajlar: list, maks_token: int, nvidia_zaman_asimi: int = 10):
+    def _saglayicilara_sor(self, mesajlar: list, maks_token: int, nvidia_zaman_asimi: int = 30):
         nvidia_key = os.environ.get("NVIDIA_API_KEY", "").strip()
         if nvidia_key:
             ham_nvidia = os.environ.get("NVIDIA_MODEL", "").strip()
